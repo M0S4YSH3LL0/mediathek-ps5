@@ -57,7 +57,8 @@ Both are host-only and are not linked into the PS5 application.
 ## Sound effects and music
 
 `assets/audio/sfx/paper/*.wav` are the sound effects of ProsperoPuzzles and
-`assets/audio/sfx/glass/*.wav` those of ProsperoEden. They were generated for
+`assets/audio/sfx/glass/*.wav` those of ProsperoEden, except `glass/tick_*.wav`, which are
+copies of the paper set's `tick_*.wav` (the soft click of moving between rows and tabs). They were generated for
 those projects with ElevenLabs Sound Effects v2 and prepared with
 `tools/process-sfx.py` (trimmed, faded and levelled). No sound effect was
 generated for this repository. `assets/audio/music/*.ogg` ("First Light",

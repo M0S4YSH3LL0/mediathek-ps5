@@ -113,12 +113,12 @@ class MediathekTest : public hui::testing::ConceptFixture
     {
         do
             send(design, nav(Direction::up), 0.3f);
-        while (played(audio::Cue::tab));
+        while (played(audio::Cue::tick));
         int shelves = 1;
         for (;;)
         {
             send(design, nav(Direction::down), 0.3f);
-            if (!played(audio::Cue::tab))
+            if (!played(audio::Cue::tick))
                 break;
             ++shelves;
         }
@@ -879,11 +879,12 @@ TEST_F(MediathekTest, TheSettingsTabIsReachedWithTheTabKeysAndLeftWithBack)
     send(*design, press(Action::page_next), 0.5f);
     expect_drawable(*design);
     send(*design, press(Action::page_next), 0.3f); // the end of the row: nothing happens
-    EXPECT_FALSE(played(audio::Cue::tab));
+    EXPECT_FALSE(played(audio::Cue::tick));
     send(*design, press(Action::back), 0.5f);
     EXPECT_TRUE(played(audio::Cue::back));
     send(*design, press(Action::page_next), 0.5f); // Back went to Home, so this is Movies
-    EXPECT_TRUE(played(audio::Cue::tab));
+    EXPECT_TRUE(played(audio::Cue::tick));         // the soft click, not the swelling tab sound
+    EXPECT_FALSE(played(audio::Cue::tab));
 }
 
 TEST_F(MediathekTest, TheTogglesChangeTheSettingsAtOnceAndSayThatTheyChanged)

@@ -9,6 +9,8 @@
   TMDB's number, so a TMDB key) when an episode starts, and are kept in
   `/download0/hui/skip`. *Skip intros* in Settings > Playback: Button, Automatically or Off.
   Settings > About names TheIntroDB.
+- Moving between the shelves on Home and switching tabs with L1 and R1 makes a soft, short
+  click instead of the longer swelling sound.
 
 ## 1.1.0 (01.000.110)
 

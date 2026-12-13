@@ -843,7 +843,9 @@ class Mediathek final : public app::Concept
                     open_settings();
                 if (grid_tab())
                     rebuild_grid(focus_id_); // the films, or the series
-                feedback.play(audio::Cue::tab, tab_ == Tab::home ? 0.94f : 1.08f);
+                // A short, low click (the paper set's tick, copied into glass): the swelling
+                // tab sound was too much for a move made this often.
+                feedback.play(audio::Cue::tick, step > 0 ? 1.06f : 0.94f, step > 0 ? 0.3f : -0.3f);
             }
         }
         if (input.is_pressed(Action::back) && handle_back(feedback))
@@ -1589,7 +1591,7 @@ class Mediathek final : public app::Concept
             if (next >= 0 && next < rows)
             {
                 row_ = next;
-                feedback.play(audio::Cue::tab);
+                feedback.play(audio::Cue::tick, input.nav == Direction::down ? 0.94f : 1.06f);
             }
             else
             {
