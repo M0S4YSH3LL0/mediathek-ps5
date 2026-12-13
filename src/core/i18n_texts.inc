@@ -112,6 +112,14 @@ HUI_TEXT(settings_audio_stereo, "Stereo", "Stereo")
 HUI_TEXT(settings_audio_output_hint,
          "5.1 and 7.1 films play on every channel. Stereo: mixed down for TV speakers and headphones",
          "5.1- und 7.1-Filme auf allen Kan\xC3\xA4len. Stereo: heruntergemischt f\xC3\xBCr TV und Kopfh\xC3\xB6rer")
+HUI_TEXT(settings_group_series, "Series", "Serien")
+HUI_TEXT(settings_skip_segments, "Skip intros", "Intros \xC3\xBC" "berspringen")
+HUI_TEXT(settings_skip_segments_hint,
+         "Intro, recap and end credits of episodes, from TheIntroDB. Needs a TMDB key",
+         "Intro, R\xC3\xBC" "ckblick und Abspann von Folgen, von TheIntroDB. Braucht einen TMDB-Schl\xC3\xBC" "ssel")
+HUI_TEXT(skip_button, "Button", "Schaltfl\xC3\xA4" "che")
+HUI_TEXT(skip_automatically, "Automatically", "Automatisch")
+HUI_TEXT(settings_skip_credit, "Skip times", "Intro-Zeiten")
 HUI_TEXT(settings_about, "About", "\xC3\x9C" "ber")
 HUI_TEXT(settings_debug, "Debug info", "Debug-Infos")
 HUI_TEXT(settings_debug_hint, "Frame rate and drawing statistics in the corner of the screen",
@@ -200,6 +208,10 @@ HUI_TEXT(previous_episode, "Previous episode", "Vorherige Folge")
 HUI_TEXT(from_beginning, "From the beginning", "Von vorn")
 HUI_TEXT(up_next, "Up next", "Als N\xC3\xA4" "chstes")
 HUI_TEXT(starts_in, "Starts in {}", "Beginnt in {}")
+HUI_TEXT(skip_intro, "Skip intro", "Intro \xC3\xBC" "berspringen")
+HUI_TEXT(skip_recap, "Skip recap", "R\xC3\xBC" "ckblick \xC3\xBC" "berspringen")
+HUI_TEXT(intro_skipped, "Intro skipped", "Intro \xC3\xBC" "bersprungen")
+HUI_TEXT(recap_skipped, "Recap skipped", "R\xC3\xBC" "ckblick \xC3\xBC" "bersprungen")
 HUI_TEXT(label_season, "SEASON {}", "STAFFEL {}")
 HUI_TEXT(label_episode, "EPISODE {}", "FOLGE {}")
 HUI_TEXT(start_over, "Start from the beginning", "Von vorn beginnen")

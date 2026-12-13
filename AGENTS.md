@@ -34,6 +34,8 @@ src/media/                   the movie side, no platform code (mediainfo: langua
                                matching), title (file name -> title, year, quality; an
                                episode's SxxEyy mark; search_fold), progress (resume
                                points, watched), show_progress (a series' episode up next),
+                               skip + skip_service (an episode's intro, recap and credits
+                               times from TheIntroDB, kept per episode),
                                subtitles (.srt), embedded_subtitles (a film's own tracks: ASS
                                text, palette pictures, their timing), tmdb + cover_service
                                (poster, wallpaper, description), poster_cache,
@@ -206,7 +208,7 @@ one is stored as `"\n"` so TMDB is not asked again, because `CoverStore::exists`
 needs size > 0; likewise `<id>.rating` is `"0"` and `<id>.genres` is `"-"` when TMDB has
 none, and `<id>.title` is `"\n"`, `<id>.year` `"0"`; a series adds `<id>.tmdb`, TMDB's number for it, and
 `<id>-s<N>.txt` and `<id>-s<N>.year` per season, its episodes `<episode id>.txt` and `.title`), what a file contains in
-`info/<id>.info` (an episode's under its own id), the extra scan folders in `scan-folders.txt`,
+`info/<id>.info` (an episode's under its own id), an episode's skip times in `skip/<id>.skip`, the extra scan folders in `scan-folders.txt`,
 resume points beside them, and in `added.txt` when a scan first found each film and episode
 (`media::AddedStore`, by id; `Movie::added` is that, not the file's time, which a copy keeps; the
 first start with no file seeds it from the files' times, and entries are never dropped, so a
@@ -219,7 +221,7 @@ when the list's focus moves (`build_settings_form`). Right or Cross enters the f
 returns, except that a choice row keeps left and right for itself. Switches change with Cross only.
 It edits the kit's `Settings`: *UI sounds* is `ui_volume` (0 off, else the default), *Debug
 info* is `show_fps` (the shell's overlay), *Fixed billboard* is `pin_billboard` (on by default; keeps
-`hero_` open on every shelf, `animate()`; the settings file is format version 10, older ones still
+`hero_` open on every shelf, `animate()`; the settings file is format version 11, older ones still
 load with the defaults; *App language* is `ui_language`, *Wallpaper on the details page* is
 `details_wallpaper`, read by `draw_details_art`; *Shelves on Home* is `home_shelves`, read by
 `rebuild`: Continue Watching always, then all, own (Recently Added, collections, All Movies, All Series), genres
@@ -458,6 +460,26 @@ R1 in the player plays `upcoming()`; L1 starts the film again, and a second L1 w
 the next one. The preview's samples have series too (`tvshows/`, `series/` beside `movies/`); its
 `SamplePlayer` (`host/snapshot_main.cpp`) gives episodes 45 minutes, and it writes a resume point
 in an episode's last seconds, which the app itself never keeps (92 % is watched), to picture the card.
+
+**Skip intro.** `media::SkipService` (`src/media/skip_service.cpp`, a worker like `InfoService`)
+asks TheIntroDB (`GET https://api.theintrodb.org/v4/media?tmdb_id=<series>&season=<n>&episode=<n>`,
+no key; anonymous limits 30 per 10 s, 5000 a day) when an episode starts, for it and the episode
+after it (`start_playback`, `request_skip_times`). It needs the series' TMDB number
+(`Services::show_tmdb_id`, `<id>.tmdb`), so no TMDB key means no times; specials (season 0) and
+episodes without a number are not asked. Answers are kept as `/download0/hui/skip/<episode id>.skip`
+(`skip 1 <fetched>`, then `intro|recap|credits <start s> <end s or ->`, `media::encode_skip`); a 404
+("no submissions") is kept empty and asked again after 7 days, found times after 60 (`skip_stale`).
+FFmpeg's error for a 429 ("4XX") gives no body, so the worker pauses 10 s instead of reading
+`retry_after`. `media::skip_at` offers a recap or intro of at least 5 s that ends before the file
+does, until 2 s before its end; `media::credits_start` is the last credits segment running to the end
+(or within 10 s of it), and the Up next card starts there when that is before the last 40 s
+(`card_start`). In the player Cross skips while the button shows and plays the next episode while
+the card shows; paused, it resumes. *Skip intros* (`Settings::skip_segments`, settings format 11): 0
+Button, 1 Automatically (only a segment entered within its first 3 s, once per segment per playback;
+the button still shows otherwise), 2 Off (nothing asked). The preview answers every sample episode
+with a recap at 0-20 s, an intro to 1:15 and credits over the last 2 min (`host/snapshot_main.cpp`).
+The log says `[HUI] skip: s1e2 intro 1 recap 0 credits 1`, `none (404)` or `none (<error>)`: the
+evidence to ask for. Settings > About names TheIntroDB, as its terms ask.
 
 **Pitfalls that have already cost time**
 

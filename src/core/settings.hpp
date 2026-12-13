@@ -53,6 +53,9 @@ struct Settings
     // Mediathek: the sound track a film starts in. 0 automatic (the file's choice), 1 German,
     // 2 English; a language the film lacks falls back to English (media::preferred_audio_track).
     int audio_language = 0;
+    // Mediathek: an episode's intro and recap, from TheIntroDB. 0 a button to skip them (and the
+    // Up next card from the end credits), 1 skipped without asking, 2 off (nothing is asked).
+    int skip_segments = 0;
     // Display resolution, an index into kResolutions; applies at the next start.
     int resolution = 2;
     // How large on-screen controller hints are: 0 small, 1 medium, 2 large.

@@ -11,6 +11,7 @@
 #include "media/poster_cache.hpp"
 #include "media/progress.hpp"
 #include "media/scan_folders.hpp"
+#include "media/skip_service.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -31,6 +32,11 @@ struct Services
     // The screen goes out as HDR10 now: the platform draws the playing film's picture itself
     // (app::Frame::video) and the screen leaves its place clear. Set by the platform.
     bool hdr_output = false;
+    // Fetches an episode's intro, recap and credits times from TheIntroDB. Null where there is
+    // no network; episodes then have no skip button.
+    SkipService *skips = nullptr;
+    // TMDB's number for a series (by its id), 0 when it is not known. Null without TMDB.
+    std::function<int(const std::string &show_id)> show_tmdb_id;
     // Reads what a file contains (codecs, length, languages) for the details page.
     // Null where nothing can read a file; the page then shows what the names say.
     InfoService *info = nullptr;

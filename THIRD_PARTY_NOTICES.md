@@ -194,6 +194,15 @@ packaged by Debian `ca-certificates` 20250419), used to check the server's
 certificate. Its source is <https://curl.se/docs/caextract.html>; replace the
 file with a newer copy from there to refresh it.
 
+## Skip times (TheIntroDB)
+
+The app asks [TheIntroDB](https://theintrodb.org) for the intro, recap and credits times of
+the episode that starts, from the console, without a key, and keeps the answers on the
+console for the viewer's own library, as its terms of service allow
+(<https://theintrodb.org/docs/terms>, sections 4.1 to 4.3). The times are contributed by its
+community. No TheIntroDB data is shipped in the app or the repository; Settings > About names
+it, as its terms ask.
+
 ## Cover art decoding
 
 Posters and fanart are decoded by `stb_image` and scaled by `stb_image_resize2`

@@ -28,5 +28,15 @@ Resuming seeks again, which is slower on a slow drive.
 **A film is listed but does not play.**
 Its video codec is one the app cannot decode. See [Formats](PLAYBACK.md#formats).
 
+**An episode has no Skip intro button.**
+The times come from TheIntroDB, and only for a series TMDB knows, so a TMDB key is needed.
+TheIntroDB may have no times for that episode yet (an episode it had nothing for is asked
+again after a week), specials (season 0) are not looked up, and an episode with no number
+in its name cannot be. *Skip intros* in Settings > Playback must not be *Off*.
+
+**Skip intro jumps to the wrong place.**
+The times are for one release of the episode; another cut, or a PAL speed-up, shifts them.
+Press Left to go back. Wrong times can be corrected at [theintrodb.org](https://theintrodb.org).
+
 **Does it come with films?**
 No. Use your own legally obtained copies.

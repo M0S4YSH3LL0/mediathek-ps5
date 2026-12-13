@@ -6,11 +6,19 @@
 
 #include "concepts/concepts.hpp"
 #include "media/services.hpp"
+#include "media/skip_service.hpp"
 
+#include <stdlib.h>
+
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace
 {
@@ -278,6 +286,50 @@ class MediathekTest : public hui::testing::ConceptFixture
         return {};
     }
 
+    // TheIntroDB, played by a fake: every episode has a recap at 0-40 s, an intro at 60-105 s and
+    // end credits from 7000 s (the simulated episodes are 7200 s long). `skip_hold_` keeps the
+    // answer back until it is cleared.
+    void with_skip_times()
+    {
+        char pattern[] = "/tmp/mediathek-skip-XXXXXX";
+        ASSERT_NE(mkdtemp(pattern), nullptr);
+        skips_ = std::make_unique<media::SkipService>(
+            [this](const media::Request &request, std::size_t, std::string *body, std::string *)
+            {
+                while (skip_hold_)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                const std::lock_guard<std::mutex> lock(skip_mutex_);
+                skip_urls_.push_back(request.url);
+                *body = R"({"recap":[{"start_ms":0,"end_ms":40000}],)"
+                        R"("intro":[{"start_ms":60000,"end_ms":105000}],)"
+                        R"("credits":[{"start_ms":7000000,"end_ms":null}]})";
+                return true;
+            },
+            pattern, [this] { return clock_seconds_; }, 0.0);
+        services_.skips = skips_.get();
+        services_.show_tmdb_id = [](const std::string &) { return 1396; };
+    }
+
+    std::size_t skip_calls()
+    {
+        const std::lock_guard<std::mutex> lock(skip_mutex_);
+        return skip_urls_.size();
+    }
+
+    // Lets the design run until the episode's times are in and it has taken them.
+    void wait_skip(app::Concept &design, const std::string &id)
+    {
+        for (int i = 0; i < 400; ++i)
+        {
+            const media::SkipService::State state = skips_->peek(id).state;
+            if (state == media::SkipService::State::ready ||
+                state == media::SkipService::State::none)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        send(design, idle(), 0.1f);
+    }
+
     // The Series tab: Home, Movies, Series.
     void open_series(app::Concept &design)
     {
@@ -289,6 +341,10 @@ class MediathekTest : public hui::testing::ConceptFixture
     media::VideoSurface surface_;
     std::unique_ptr<media::Player> player_;
     std::int64_t clock_seconds_ = 1700001000;
+    std::unique_ptr<media::SkipService> skips_;
+    std::atomic<bool> skip_hold_{false};
+    std::mutex skip_mutex_;
+    std::vector<std::string> skip_urls_;
 };
 
 TEST_F(MediathekTest, AnEmptyLibraryDrawsAndOffersToScanAgain)
@@ -548,6 +604,24 @@ TEST_F(MediathekTest, TheSubtitleSettingsAreAFormOfTheirOwn)
     EXPECT_EQ(settings_.subtitle_source, 1); // embedded only
     send(*design, nav(Direction::right), 0.3f);
     EXPECT_EQ(settings_.subtitle_source, 2); // .srt only
+}
+
+TEST_F(MediathekTest, ThePlaybackPageChoosesHowIntrosAreSkipped)
+{
+    auto design = make();
+    open_category(*design, kPlayback);
+    // Force subtitles, Subtitle language, Subtitle source, Audio language, Audio output, HDR
+    // output, then Skip intros.
+    for (int i = 0; i < 6; ++i)
+        send(*design, nav(Direction::down), 0.3f);
+    context_.settings_changed = false;
+    send(*design, nav(Direction::right), 0.3f);
+    EXPECT_EQ(settings_.skip_segments, 1); // Automatically
+    EXPECT_TRUE(context_.settings_changed);
+    send(*design, nav(Direction::right), 0.3f);
+    EXPECT_EQ(settings_.skip_segments, 2); // Off
+    EXPECT_EQ(settings_.hdr_output, 0);
+    expect_drawable(*design);
 }
 
 TEST_F(MediathekTest, TheTabKeysSwitchBetweenHomeAndTheMovieGrid)
@@ -1435,6 +1509,166 @@ TEST_F(MediathekTest, TheLastEpisodeEndsThePlayback)
     EXPECT_TRUE(services_.progress.watched(episode_id(2, 2)));
     EXPECT_NE(player_->state(), media::PlayerState::playing);
     expect_drawable(*design);
+}
+
+TEST_F(MediathekTest, CrossSkipsTheRecapAndThenTheIntro)
+{
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // S1 E1 from its start, open
+    wait_skip(*design, episode_id(1, 1));
+    ASSERT_LT(player_->position(), 40.0);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_TRUE(played(audio::Cue::select));
+    EXPECT_GE(player_->position(), 40.0);
+    EXPECT_EQ(player_->state(), media::PlayerState::playing);
+    player_->seek_to(65.0);
+    send(*design, idle(), 0.2f);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_GE(player_->position(), 105.0);
+    EXPECT_EQ(player_->state(), media::PlayerState::playing);
+    expect_drawable(*design);
+}
+
+TEST_F(MediathekTest, CrossPausesOutsideASegment)
+{
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // open (0.4 s)
+    wait_skip(*design, episode_id(1, 1));
+    player_->seek_to(200.0);
+    send(*design, idle(), 0.2f);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_EQ(player_->state(), media::PlayerState::paused);
+}
+
+TEST_F(MediathekTest, CrossResumesWhilePausedEvenOverTheSkipButton)
+{
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // open (0.4 s)
+    wait_skip(*design, episode_id(1, 1));
+    player_->seek_to(120.0);
+    send(*design, idle(), 0.2f);
+    send(*design, press(Action::confirm), 0.2f);
+    ASSERT_EQ(player_->state(), media::PlayerState::paused);
+    player_->seek_to(65.0);
+    send(*design, idle(), 0.2f);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_EQ(player_->state(), media::PlayerState::playing);
+    EXPECT_LT(player_->position(), 105.0);
+}
+
+TEST_F(MediathekTest, AutomaticSkipHappensOncePerSegment)
+{
+    settings_.skip_segments = 1;
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // open (0.4 s)
+    wait_skip(*design, episode_id(1, 1));
+    EXPECT_GE(player_->position(), 40.0) << "the recap, skipped without asking";
+    player_->seek_to(61.0);
+    send(*design, idle(), 0.2f);
+    EXPECT_GE(player_->position(), 105.0);
+    player_->seek_to(61.0); // back into the intro: the viewer wants to see it now
+    send(*design, idle(), 0.2f);
+    EXPECT_LT(player_->position(), 105.0);
+    expect_drawable(*design);
+}
+
+TEST_F(MediathekTest, SkipTimesArrivingLateShowTheButtonButDoNotSkip)
+{
+    settings_.skip_segments = 1;
+    fill_library_with_series();
+    with_skip_times();
+    skip_hold_ = true;
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // open (0.4 s)
+    player_->seek_to(10.0);
+    send(*design, idle(), 0.2f);
+    skip_hold_ = false;
+    wait_skip(*design, episode_id(1, 1));
+    EXPECT_LT(player_->position(), 40.0) << "10 s into the recap: no skip without asking";
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_GE(player_->position(), 40.0);
+}
+
+TEST_F(MediathekTest, TheUpNextCardStartsWithTheCredits)
+{
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // open (0.4 s)
+    wait_skip(*design, episode_id(1, 1));
+    player_->seek_to(7010.0);
+    send(*design, idle(), 1.0f);
+    expect_drawable(*design);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_TRUE(played(audio::Cue::launch)) << "Cross on the card plays the next episode";
+    EXPECT_NE(player_->state(), media::PlayerState::paused);
+}
+
+TEST_F(MediathekTest, WithoutSkipTimesTheCardWaitsForItsFortySeconds)
+{
+    fill_library_with_series();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // open (0.4 s)
+    player_->seek_to(7010.0);
+    send(*design, idle(), 1.0f);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_EQ(player_->state(), media::PlayerState::paused);
+}
+
+TEST_F(MediathekTest, OffAsksNothingAndKeepsTheCardAtFortySeconds)
+{
+    settings_.skip_segments = 2;
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.5f);
+    EXPECT_EQ(skip_calls(), 0u);
+    player_->seek_to(65.0);
+    send(*design, idle(), 0.2f);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_EQ(player_->state(), media::PlayerState::paused);
+}
+
+TEST_F(MediathekTest, TheNextEpisodesTimesAreAskedForToo)
+{
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // open (0.4 s)
+    wait_skip(*design, episode_id(1, 1));
+    wait_skip(*design, episode_id(1, 2));
+    const std::lock_guard<std::mutex> lock(skip_mutex_);
+    ASSERT_EQ(skip_urls_.size(), 2u);
+    const std::string both = skip_urls_[0] + " " + skip_urls_[1];
+    EXPECT_NE(both.find("season=1&episode=1"), std::string::npos);
+    EXPECT_NE(both.find("season=1&episode=2"), std::string::npos);
+}
+
+TEST_F(MediathekTest, AFilmAsksNothing)
+{
+    fill_library();
+    with_skip_times();
+    auto design = make();
+    send(*design, press(Action::west), 0.5f);
+    ASSERT_EQ(player_->state(), media::PlayerState::playing);
+    EXPECT_EQ(skip_calls(), 0u);
 }
 
 } // namespace

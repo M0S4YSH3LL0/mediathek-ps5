@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- New: **Skip intro** for series. While an episode's opening titles or its recap play, a
+  *Skip intro* or *Skip recap* button shows at the bottom right, and Cross jumps past them;
+  the *Up next* card appears when the end credits start, and Cross on it plays the next
+  episode. The times come from [TheIntroDB](https://theintrodb.org) (no key; the series needs
+  TMDB's number, so a TMDB key) when an episode starts, and are kept in
+  `/download0/hui/skip`. *Skip intros* in Settings > Playback: Button, Automatically or Off.
+  Settings > About names TheIntroDB.
+
 ## 1.1.0 (01.000.110)
 
 - The details page uses more of the screen: a larger cover and a taller column of text, so a

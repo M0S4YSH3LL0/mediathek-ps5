@@ -26,7 +26,7 @@ Put your films in a `movies` folder and your series in `tvshows`. Mediathek find
 - **Finds your films and series** on the internal drive, USB and extended storage, and reads messy file names.
 - **Home, Movies and Series:** a billboard, shelves for *Continue Watching*, *Recently Added*, collections and genres, a grid with search and sorting.
 - **Covers and descriptions** from TMDB with a free key; your own pictures always win.
-- **Player:** hardware decoding for H.264 and HEVC up to 4K, HDR10 output, 5.1 sound, embedded and `.srt` subtitles, resume where you stopped, the next episode.
+- **Player:** hardware decoding for H.264 and HEVC up to 4K, HDR10 output, 5.1 sound, embedded and `.srt` subtitles, resume where you stopped, the next episode, skip intro and recap.
 - **English and German.**
 
 ## Install

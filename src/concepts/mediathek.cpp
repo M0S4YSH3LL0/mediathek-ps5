@@ -44,6 +44,7 @@
 #include <cstdio>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -98,6 +99,8 @@ enum SettingsRow : int
     kRowDebug,
     kRowVersion,
     kRowAuthor,
+    kRowSkipSegments,
+    kRowSkipCredit,
     kRowFoldersAlways,
     kRowAddFolder,
     kRowFolderFirst = 100, // the viewer's folder i is kRowFolderFirst + i
@@ -159,6 +162,11 @@ constexpr double kSeekHeldStep = 30.0; // first held step, and what each held se
 constexpr double kSeekHeldMax = 300.0; // the longest step, 5 minutes
 // The last seconds of an episode show what comes next; when it ends, that starts.
 constexpr double kUpNextSeconds = 40.0;
+// Settings::skip_segments.
+constexpr int kSkipAutomatically = 1;
+constexpr int kSkipOff = 2;
+// A recap or intro entered later than this after its start is not skipped without asking.
+constexpr double kAutoSkipWindow = 3.0;
 // L1 starts the film again; pressed again within this, an episode gives way to the one before.
 constexpr float kDoublePressSeconds = 1.0f;
 
@@ -244,7 +252,9 @@ constexpr app::TourStep kTour[] = {
     {0.2f, action_bit(Action::confirm)},
     {1.6f, 0, Direction::none, "series-up-next"},
     {0.2f, action_bit(Action::page_next)},
-    {1.4f, 0, Direction::none, "series-next"},
+    {1.4f, 0, Direction::none, "series-next"}, // in its recap: Skip recap
+    {0.2f, action_bit(Action::confirm)},       // skips it, into the intro
+    {1.0f, 0, Direction::none, "series-skip-intro"},
     {0.4f, action_bit(Action::back)},
     {0.4f, action_bit(Action::page_next)},
     {1.0f, 0, Direction::none, "settings"},
@@ -1108,6 +1118,13 @@ class Mediathek final : public app::Concept
                 .add_choice(kRowHdrOutput, tr(Text::settings_hdr_output),
                             {tr(Text::settings_language_auto), tr(Text::settings_off)})
                 .description = tr(Text::settings_hdr_output_hint);
+            settings_form_.add_header(tr(Text::settings_group_series));
+            // In the order of Settings::skip_segments.
+            settings_form_
+                .add_choice(
+                    kRowSkipSegments, tr(Text::settings_skip_segments),
+                    {tr(Text::skip_button), tr(Text::skip_automatically), tr(Text::settings_off)})
+                .description = tr(Text::settings_skip_segments_hint);
             break;
         case kCategoryGeneral:
             settings_form_.add_choice(kRowLanguage, tr(Text::settings_ui_language),
@@ -1146,9 +1163,12 @@ class Mediathek final : public app::Concept
             break;
         default:
             // Says which build this is: whether the console runs the one you just made. The
-            // two read-only rows take no focus, so the form opens on Debug info.
+            // read-only rows take no focus, so the form opens on Debug info.
             settings_form_.add_value(kRowVersion, tr(Text::settings_version), version_text());
             settings_form_.add_value(kRowAuthor, tr(Text::settings_author), "m0");
+            // TheIntroDB asks apps using its times to name it (its terms, 4.2).
+            settings_form_.add_value(kRowSkipCredit, tr(Text::settings_skip_credit),
+                                     "TheIntroDB (theintrodb.org)");
             settings_form_.add_toggle(kRowDebug, tr(Text::settings_debug)).description =
                 tr(Text::settings_debug_hint);
             break;
@@ -1181,6 +1201,7 @@ class Mediathek final : public app::Concept
         settings_form_.set_choice(kRowHdrOutput, context_.settings.hdr_output);
         settings_form_.set_choice(kRowAudioOutput, context_.settings.audio_output);
         settings_form_.set_choice(kRowAudioLanguage, context_.settings.audio_language);
+        settings_form_.set_choice(kRowSkipSegments, context_.settings.skip_segments);
     }
 
     void open_settings()
@@ -1433,6 +1454,10 @@ class Mediathek final : public app::Concept
         else if (row == kRowAudioLanguage)
         {
             settings.audio_language = settings_form_.choice_index(row);
+        }
+        else if (row == kRowSkipSegments)
+        {
+            settings.skip_segments = settings_form_.choice_index(row);
         }
         else if (row == kRowDebug)
         {
@@ -1954,6 +1979,16 @@ class Mediathek final : public app::Concept
         last_save_ = 0.0f;
         seek_flash_ = 0.0f;
         restart_window_ = 0.0f; // L1 in the new film starts it again, whatever came before
+        skip_times_.reset();
+        auto_skipped_.clear();
+        skip_visible_ = false;
+        skip_show_.snap(0.0f);
+        if (ref.valid())
+        {
+            // This episode's times, and the next one's, so R1 or the Up next card finds them.
+            request_skip_times(title, ref);
+            request_skip_times(title, media::next_episode(title, ref));
+        }
         // The files beside it now; the film's own tracks, and with them the choice Force
         // subtitles makes, once the player has opened it (update_player).
         sniff_subtitle_languages(playing_item_.subtitles);
@@ -1964,6 +1999,50 @@ class Mediathek final : public app::Concept
         select_subtitle(-1);
         feedback.play(audio::Cue::launch);
         feedback.rumble(0.6f, 0.15f);
+    }
+
+    // Asks TheIntroDB for an episode's times, unless skipping is off or the series has no
+    // TMDB number (no key, or TMDB does not know it).
+    void request_skip_times(const media::Movie &show, media::EpisodeRef ref)
+    {
+        const media::Episode *episode = media::episode_at(show, ref);
+        if (episode == nullptr || svc_->skips == nullptr || !svc_->show_tmdb_id ||
+            context_.settings.skip_segments == kSkipOff)
+            return;
+        const int tmdb_id = svc_->show_tmdb_id(show.id);
+        if (tmdb_id > 0)
+            svc_->skips->request(episode->id, tmdb_id, episode->season, episode->number);
+    }
+
+    // The recap or intro the playing episode is in, when the viewer may skip it.
+    std::optional<media::SkipHit> skip_offer() const
+    {
+        if (!skip_times_ || svc_->player == nullptr || context_.settings.skip_segments == kSkipOff)
+            return std::nullopt;
+        return media::skip_at(*skip_times_, svc_->player->position(), svc_->player->duration());
+    }
+
+    // The second the Up next card appears: with the end credits when TheIntroDB knows them,
+    // else in the last kUpNextSeconds.
+    double card_start() const
+    {
+        const double duration = svc_->player->duration();
+        double start = duration - kUpNextSeconds;
+        if (skip_times_ && context_.settings.skip_segments != kSkipOff)
+        {
+            const double credits = media::credits_start(*skip_times_, duration);
+            if (credits >= 0.0 && credits < start)
+                start = credits;
+        }
+        return start;
+    }
+
+    // Jumps to the end of the recap or intro, as any seek does: Left goes back.
+    void skip_segment(media::Player &player, const media::SkipHit &hit)
+    {
+        seek_flash_ = 0.9f;
+        seek_amount_ = static_cast<float>(hit.segment.end - player.position());
+        player.seek_to(hit.segment.end);
     }
 
     // The episode after the one playing, or an invalid reference (a film, the last episode).
@@ -2028,8 +2107,7 @@ class Mediathek final : public app::Concept
             return false;
         const double duration = svc_->player->duration();
         const media::PlayerState state = svc_->player->state();
-        return duration > kUpNextSeconds * 3.0 &&
-               svc_->player->position() >= duration - kUpNextSeconds &&
+        return duration > kUpNextSeconds * 3.0 && svc_->player->position() >= card_start() &&
                (state == media::PlayerState::playing || state == media::PlayerState::paused ||
                 state == media::PlayerState::buffering);
     }
@@ -2066,6 +2144,7 @@ class Mediathek final : public app::Concept
         else
             seek_hold_ += dt;
         last_save_ += dt;
+        skip_visible_ = false;
         const media::PlayerState state = player.state();
         if (!subtitles_complete_ && state != media::PlayerState::opening &&
             state != media::PlayerState::idle)
@@ -2102,11 +2181,51 @@ class Mediathek final : public app::Concept
         if (state == media::PlayerState::failed || !usable)
             return; // wait for the file to open; Circle (above) leaves
 
+        if (!skip_times_ && playing_ref_.valid() && svc_->skips != nullptr)
+        {
+            const media::SkipService::Lookup lookup = svc_->skips->peek(playing_item_.id);
+            if (lookup.state == media::SkipService::State::ready)
+                skip_times_ = lookup.times;
+        }
+        std::optional<media::SkipHit> offer = skip_offer();
+        // Skipped without asking only when the segment is entered from its start: times that
+        // come late, or a seek into the middle, leave the viewer where they are (with the
+        // button), and a segment gone back to after a skip is the viewer's choice.
+        if (offer && context_.settings.skip_segments == kSkipAutomatically && !paused_ &&
+            player.position() < offer->segment.start + kAutoSkipWindow &&
+            std::find(auto_skipped_.begin(), auto_skipped_.end(), offer->segment.start) ==
+                auto_skipped_.end())
+        {
+            auto_skipped_.push_back(offer->segment.start);
+            skip_segment(player, *offer);
+            notify(feedback,
+                   tr(offer->kind == media::SkipKind::recap ? Text::recap_skipped
+                                                            : Text::intro_skipped),
+                   audio::Cue::select);
+            offer.reset();
+        }
+        if (offer)
+        {
+            skip_visible_ = true;
+            skip_kind_ = offer->kind;
+        }
+
         const bool any_nav = input.nav != Direction::none || input.pressed != 0;
         if (any_nav)
             osd_ = kOsdSeconds;
 
-        if (input.is_pressed(Action::confirm))
+        // Cross presses the skip button, or the Up next card, while one shows; paused, it resumes.
+        if (input.is_pressed(Action::confirm) && !paused_ && offer)
+        {
+            skip_segment(player, *offer);
+            feedback.play(audio::Cue::select);
+        }
+        else if (input.is_pressed(Action::confirm) && !paused_ && up_next_visible())
+        {
+            play_next(feedback);
+            return;
+        }
+        else if (input.is_pressed(Action::confirm))
         {
             paused_ = !paused_;
             player.pause(paused_);
@@ -2442,6 +2561,11 @@ class Mediathek final : public app::Concept
         action_position_.update(dt, 22.0f);
         osd_show_.target = osd_ > 0.0f ? 1.0f : 0.0f;
         osd_show_.update(dt, 12.0f);
+        skip_show_.target = screen_ == Screen::player && skip_visible_ ? 1.0f : 0.0f;
+        if (calm)
+            skip_show_.snap(skip_show_.target);
+        else
+            skip_show_.update(dt, 14.0f);
     }
 
     // ------------------------------------------------------------ layout
@@ -3761,14 +3885,13 @@ class Mediathek final : public app::Concept
                 list.rounded_rect({cx - 24, 540 - 28, 16, 56}, 4, kInk);
                 list.rounded_rect({cx + 8, 540 - 28, 16, 56}, 4, kInk);
             }
-            const ui::Hint hints[] = {
-                {ui::Button::cross, tr(paused_ ? Text::button_resume : Text::hint_pause)},
-                {ui::Button::dpad, tr(Text::hint_seek)},
-                {ui::Button::square, tr(Text::hint_audio)},
-                {ui::Button::triangle, tr(Text::hint_subtitles)},
-                {ui::Button::circle, tr(Text::hint_stop)},
-                {ui::Button::l1, tr(Text::hint_restart)},
-                {ui::Button::r1, tr(Text::next_episode)}};
+            const ui::Hint hints[] = {{ui::Button::cross, cross_hint()},
+                                      {ui::Button::dpad, tr(Text::hint_seek)},
+                                      {ui::Button::square, tr(Text::hint_audio)},
+                                      {ui::Button::triangle, tr(Text::hint_subtitles)},
+                                      {ui::Button::circle, tr(Text::hint_stop)},
+                                      {ui::Button::l1, tr(Text::hint_restart)},
+                                      {ui::Button::r1, tr(Text::next_episode)}};
             // The next episode's button only while there is one.
             ui::draw_hints(list, fonts, ui::GlyphStyle::dark(), hints, upcoming().valid() ? 7 : 6,
                            1824, true, hint_layout());
@@ -3776,6 +3899,8 @@ class Mediathek final : public app::Concept
         }
         if (up_next_visible())
             draw_up_next(list);
+        if (skip_show_.value > 0.01f)
+            draw_skip_button(list);
         if (seek_flash_ > 0.0f)
         {
             const float a = tween::clamp01(seek_flash_ * 3.0f);
@@ -3791,8 +3916,45 @@ class Mediathek final : public app::Concept
         draw_toast(list);
     }
 
-    // The card in the last seconds of an episode: what comes next, and when. Top right, where
-    // neither the subtitles nor the controls are.
+    // What Cross does in the player now, for the hint row.
+    const char *cross_hint() const
+    {
+        if (paused_)
+            return tr(Text::button_resume);
+        if (skip_visible_)
+            return tr(skip_kind_ == media::SkipKind::recap ? Text::skip_recap : Text::skip_intro);
+        if (up_next_visible())
+            return tr(Text::next_episode);
+        return tr(Text::hint_pause);
+    }
+
+    // "Skip intro" at the bottom right, above the scrubber and clear of the subtitles' middle,
+    // for the whole of the segment, with or without the controls.
+    void draw_skip_button(gfx::DrawList &list) const
+    {
+        const ui::Fonts &fonts = context_.fonts;
+        const float show = skip_show_.value;
+        const ui::Hint hint[] = {
+            {ui::Button::cross,
+             tr(skip_kind_ == media::SkipKind::recap ? Text::skip_recap : Text::skip_intro)}};
+        ui::HintLayout layout;
+        layout.text_size = 28.0f;
+        layout.font = &fonts.semibold;
+        const float width = ui::measure_hints(fonts, hint, 1, layout) + 64.0f;
+        const float slide = context_.settings.reduced_motion ? 0.0f : 40.0f * (1.0f - show);
+        const Rect pill{gfx::kVirtualWidth - kMargin - width + slide, 744.0f, width, 72.0f};
+        list.push_opacity(tween::cubic_out(tween::clamp01(show)));
+        list.shadow({pill.x, pill.y + 10, pill.w, pill.h}, 36, 30, Color::rgb(0x000000, 0.55f));
+        list.rounded_rect(pill, 36, Color::rgb(0x15161f, 0.94f));
+        list.bordered_rect(pill, 36, Color{0, 0, 0, 0}, 1.5f, kInk.with_alpha(0.22f));
+        layout.cy = pill.cy();
+        ui::draw_hints(list, fonts, ui::GlyphStyle::dark(), hint, 1, pill.x + pill.w - 32.0f, true,
+                       layout);
+        list.pop_opacity();
+    }
+
+    // The card from the end credits (or the last seconds) of an episode: what comes next, and
+    // when. Top right, where neither the subtitles nor the controls are.
     void draw_up_next(gfx::DrawList &list) const
     {
         const media::EpisodeRef next = upcoming();
@@ -3800,9 +3962,11 @@ class Mediathek final : public app::Concept
         if (episode == nullptr)
             return;
         const ui::Fonts &fonts = context_.fonts;
-        const double left = std::max(0.0, svc_->player->duration() - svc_->player->position());
+        const double duration = svc_->player->duration();
+        const double left = std::max(0.0, duration - svc_->player->position());
+        const double shown = std::max(1.0, duration - card_start()); // how long the card stays
         // Slides in over its first half second.
-        const float in = tween::clamp01(static_cast<float>(kUpNextSeconds - left) / 0.5f);
+        const float in = tween::clamp01(static_cast<float>(shown - left) / 0.5f);
         const float slide = context_.settings.reduced_motion ? 0.0f : 40.0f * (1.0f - in);
         const Rect card{gfx::kVirtualWidth - kMargin - 560.0f + slide, 96.0f, 560.0f, 196.0f};
         list.push_opacity(tween::cubic_out(in));
@@ -3819,7 +3983,7 @@ class Mediathek final : public app::Concept
                  card.y + 88, 28, kInk);
         // The time it starts in, as a bar that runs out with it.
         const Rect bar{x, card.y + 112, card.w - 64.0f, 5.0f};
-        const float share = static_cast<float>(left / kUpNextSeconds);
+        const float share = static_cast<float>(left / shown);
         list.rounded_rect(bar, 2.5f, kInk.with_alpha(0.18f));
         list.rounded_rect({bar.x, bar.y, std::max(5.0f, bar.w * tween::clamp01(share)), bar.h},
                           2.5f, kAccent);
@@ -3827,7 +3991,7 @@ class Mediathek final : public app::Concept
         std::snprintf(seconds, sizeof(seconds), "%d s", static_cast<int>(std::ceil(left)));
         ui::text(list, fonts.regular, i18n::format(Text::starts_in, seconds), x, card.y + 160, 22,
                  kInk.with_alpha(0.7f));
-        const ui::Hint hint[] = {{ui::Button::r1, tr(Text::next_episode)}};
+        const ui::Hint hint[] = {{ui::Button::cross, tr(Text::next_episode)}};
         ui::HintLayout layout = hint_layout();
         layout.cy = card.y + 152.0f;
         ui::draw_hints(list, fonts, ui::GlyphStyle::dark(), hint, 1, card.x + card.w - 28.0f, true,
@@ -3976,6 +4140,12 @@ class Mediathek final : public app::Concept
     bool subtitles_chosen_ = false;      // Triangle was pressed: Force subtitles stays out of it
     float osd_ = 0.0f;
     tween::Spring osd_show_;
+    // The playing episode's times from TheIntroDB, null until they are in.
+    std::shared_ptr<const media::SkipTimes> skip_times_;
+    std::vector<double> auto_skipped_; // starts of the segments skipped without asking
+    bool skip_visible_ = false;        // the skip button's target
+    media::SkipKind skip_kind_ = media::SkipKind::intro; // what it says, kept while it fades
+    tween::Spring skip_show_;
     float last_save_ = 0.0f;
     float seek_flash_ = 0.0f;
     float seek_amount_ = 0.0f;

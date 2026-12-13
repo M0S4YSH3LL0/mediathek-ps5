@@ -31,6 +31,7 @@
 #include "media/library.hpp"
 #include "media/mediainfo.hpp"
 #include "media/services.hpp"
+#include "media/skip_service.hpp"
 #include "media/title.hpp"
 #include "ui/fonts.hpp"
 
@@ -773,6 +774,25 @@ int main(int argc, char **argv)
         usleep(10 * 1000);
     }
     services.info = &info;
+    // TheIntroDB, invented: every sample episode has a recap over its first 20 s, an intro to
+    // 1:15 and end credits over its last two minutes. The answers are written fresh each run.
+    const std::string skip_directory = data_root + "/skip";
+    for (const auto &[id, path] : files)
+        std::remove((skip_directory + "/" + id + ".skip").c_str());
+    const std::string skip_answer =
+        R"({"recap":[{"start_ms":null,"end_ms":20000}],"intro":[{"start_ms":20000,"end_ms":75000}],)"
+        R"("credits":[{"start_ms":)" +
+        std::to_string(static_cast<long long>((kEpisodeSeconds - 120.0) * 1000.0)) +
+        R"(,"end_ms":null}]})";
+    hui::media::SkipService skips(
+        [&skip_answer](const hui::media::Request &, std::size_t, std::string *body, std::string *)
+        {
+            *body = skip_answer;
+            return true;
+        },
+        skip_directory, services.clock, 0.0);
+    services.skips = &skips;
+    services.show_tmdb_id = [](const std::string &) { return 1; };
     hui::media::VideoSurface surface;
     surface.create = [&](int w, int h, const std::uint8_t *rgba)
     { return renderer.batch().create_texture(w, h, rgba); };

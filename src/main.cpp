@@ -31,6 +31,7 @@
 #include "media/progress.hpp"
 #include "media/scan_folders.hpp"
 #include "media/services.hpp"
+#include "media/skip_service.hpp"
 #include "media/tmdb.hpp"
 #include "platform/ps5/audio_out.hpp"
 #include "platform/ps5/video_out.hpp"
@@ -78,6 +79,8 @@ constexpr const char *kEnvPath = "/app0/mediathek.env";
 constexpr const char *kCoverDir = "/download0/hui/covers";
 // What each film file contains, read once (length, codecs, languages).
 constexpr const char *kInfoDir = "/download0/hui/info";
+// An episode's intro, recap and credits times from TheIntroDB, one file per episode.
+constexpr const char *kSkipDir = "/download0/hui/skip";
 // The folders the viewer added in Settings > Library, one a line; a PC may edit it too.
 constexpr const char *kScanFoldersPath = "/download0/hui/scan-folders.txt";
 // When each film and episode was first found, one "id seconds" a line: Recently Added.
@@ -355,6 +358,14 @@ int main()
                                kCoverDir);
     media::InfoService info(ps5::make_media_probe(), kInfoDir);
     services.info = &info;
+    // Skip times for the episode that starts. A second HTTP client beside the covers' one: the
+    // DNS client and the random source keep no state between calls, and FFmpeg's TLS gives each
+    // connection its own context, so the two threads need no lock.
+    media::SkipService skips(ps5::make_http_get(std::string(kAssets) + "/certs/cacert.pem"),
+                             kSkipDir, services.clock, 10.0,
+                             [](const std::string &line) { sys::log("%s", line.c_str()); });
+    services.skips = &skips;
+    services.show_tmdb_id = [&covers](const std::string &id) { return covers.store().tmdb_id(id); };
     services.refetch_cover = [&](const std::string &id) -> std::string
     {
         const int index = services.library.find(id);

@@ -43,7 +43,7 @@ A 5.1 or 7.1 track plays on as many channels; the console mixes it down for two 
 | | Browse | Details | Player |
 | --- | --- | --- | --- |
 | D-pad / stick | move | up/down: action<br>left/right: previous / next film, or season / episode on their rows | left/right: seek |
-| Cross | details (Settings: open, change) | choose | pause / resume |
+| Cross | details (Settings: open, change) | choose | pause / resume; skip the intro or recap, or play the next episode, while its button or card shows |
 | Square | play or resume | | next audio track |
 | Triangle | watched (Home)<br>search (Movies, Series) | | next subtitles, then off |
 | R3 | sort (Movies, Series) | | |
@@ -55,6 +55,19 @@ A 5.1 or 7.1 track plays on as many channels; the console mixes it down for two 
 In the player, a tap seeks 10 s. Hold and the jump starts at 30 s and grows by 30 s
 every second, up to 5 minutes. The player remembers where you stopped; 92% counts as
 watched.
+
+## Skip intro
+
+In a series, a **Skip intro** or **Skip recap** button shows at the bottom right while the
+episode's opening titles or its "previously on" play; Cross jumps past them. A skip is an
+ordinary jump, so Left takes you back. The *Up next* card appears when the end credits start
+(else in the last 40 seconds), and Cross on it plays the next episode at once. Paused, Cross
+resumes as ever.
+
+The times come from [TheIntroDB](https://theintrodb.org), a community database, when an
+episode starts (and for the one after it), and are kept on the console. They need the series
+to be known to TMDB, so a TMDB key (see [Settings](SETTINGS.md#covers-and-descriptions)).
+*Skip intros* in Settings > Playback chooses the button, skipping without asking, or off.
 
 In search, every word you type must be in the title; accents and case do not matter.
 Back clears the search first.
