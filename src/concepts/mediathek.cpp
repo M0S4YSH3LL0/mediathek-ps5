@@ -67,6 +67,42 @@ const Color kAccent = Color::rgb(0xff4d5e);
 const Color kLightBar = Color::rgb(0xff0000);
 
 constexpr float kMargin = 96.0f;
+// The wordmark in the top bar. The launch intro lands its own on exactly these values.
+constexpr float kWordmarkSize = 30.0f;
+constexpr float kWordmarkTracking = 5.0f;
+constexpr float kWordmarkBaseline = 86.0f;
+constexpr const char *kWordmark = "MEDIATHEK";
+
+// ---- the launch intro ------------------------------------------------------
+// The wordmark assembles in the middle of a dark screen, letter by letter while its tracking
+// settles; the chime lands as it locks, a line and the tagline follow, a band of light crosses
+// the letters, and then the word flies up into the top bar while Home comes in beneath it.
+constexpr float kIntroWordSize = 120.0f;
+constexpr float kIntroBaseline = 562.0f; // the capitals centred a little above the middle
+constexpr float kIntroLetterStart = 0.15f;
+constexpr float kIntroLetterStep = 0.05f;
+constexpr float kIntroLetterSeconds = 0.5f;
+constexpr float kIntroSpread = 34.0f;  // extra tracking the letters arrive with
+constexpr float kIntroChimeAt = 0.75f; // the chime swells for 0.15 s: it peaks as the word locks
+constexpr float kIntroLineAt = 0.8f;
+constexpr float kIntroTaglineAt = 0.95f;
+constexpr float kIntroSweepAt = 1.3f;
+constexpr float kIntroSweepSeconds = 0.6f;
+constexpr float kIntroHandOverAt = 1.95f;
+constexpr float kIntroHandOverSeconds = 0.8f;
+// The word flies up over the dark screen first; Home lights up beneath it from this far on.
+constexpr float kIntroHomeFrom = 0.4f;
+// Reduce motion: the word fades in where it is, holds, and the screen fades to Home.
+constexpr float kCalmChimeAt = 0.25f;
+constexpr float kCalmHandOverAt = 1.2f;
+constexpr float kCalmHandOverSeconds = 0.4f;
+// One of these under the word, another (perhaps) at each start: Services::intro_seed.
+constexpr Text kSlogans[] = {
+    Text::slogan_youll_own,       Text::slogan_nothing_expires, Text::slogan_no_subscription,
+    Text::slogan_streaming_yours, Text::slogan_never_gone,
+};
+constexpr const char *kAuthor = "m0";
+
 // The details page: a cover of 460 x 690 at the safe area's edge, centred on the page, and the
 // column of text beside it, which ends 80 px before the column of actions (x 1440).
 constexpr float kDetailsArtWidth = 460.0f;
@@ -188,6 +224,9 @@ constexpr const char *kTechniques[] = {
 // A picture shows the state before its own step's input acts, so each named
 // step follows the step that caused what it shows.
 constexpr app::TourStep kTour[] = {
+    // The tour's first picture (at 1.6 s) is the intro's word with the band of light crossing
+    // it; this one is the word on its way up into the top bar.
+    {0.75f, 0, Direction::none, "intro-hand-over"},
     {0.9f, 0, Direction::right},
     {0.25f, 0, Direction::right},
     {0.9f, 0, Direction::none, "home"},
@@ -453,6 +492,14 @@ class Mediathek final : public app::Concept
         snap_layout();
         setup_search();
         setup_settings();
+        intro_ = svc_->launch_intro;
+        slogan_ = kSlogans[svc_->intro_seed % std::size(kSlogans)];
+        hand_over_at_ = context_.settings.reduced_motion ? kCalmHandOverAt : kIntroHandOverAt;
+    }
+
+    bool greets_itself() const override
+    {
+        return intro_;
     }
 
     const app::ConceptInfo &info() const override
@@ -501,6 +548,12 @@ class Mediathek final : public app::Concept
         }
         update_reload_progress(feedback);
 
+        if (intro_)
+        {
+            update_intro(input, dt, feedback);
+            animate(dt);
+            return;
+        }
         switch (screen_)
         {
         case Screen::browse:
@@ -532,7 +585,11 @@ class Mediathek final : public app::Concept
             }
             return;
         }
-        draw_page(frame);
+        // Under the intro's dark screen there is nothing to see until the hand-over.
+        if (!intro_ || intro_age_ >= hand_over_at_)
+            draw_page(frame);
+        if (intro_)
+            draw_intro(frame.overlay);
     }
 
     std::span<const app::TourStep> tour() const override
@@ -1167,7 +1224,7 @@ class Mediathek final : public app::Concept
             // Says which build this is: whether the console runs the one you just made. The
             // read-only rows take no focus, so the form opens on Debug info.
             settings_form_.add_value(kRowVersion, tr(Text::settings_version), version_text());
-            settings_form_.add_value(kRowAuthor, tr(Text::settings_author), "m0");
+            settings_form_.add_value(kRowAuthor, tr(Text::settings_author), kAuthor);
             // TheIntroDB asks apps using its times to name it (its terms, 4.2).
             settings_form_.add_value(kRowSkipCredit, tr(Text::settings_skip_credit),
                                      "TheIntroDB (theintrodb.org)");
@@ -2796,6 +2853,149 @@ class Mediathek final : public app::Concept
         list.ring(cx, cy, radius * 0.74f, radius * 0.3f, color);
     }
 
+    // ---------------------------------------------------------------- intro
+
+    float hand_over_seconds() const
+    {
+        return context_.settings.reduced_motion ? kCalmHandOverSeconds : kIntroHandOverSeconds;
+    }
+
+    void update_intro(const InputFrame &input, float dt, app::Feedback &feedback)
+    {
+        intro_age_ += dt;
+        // Any button goes straight to the hand-over; the d-pad and the sticks do not, so a
+        // thumb resting on them does not cut the intro short.
+        if (input.pressed != 0 && intro_age_ < hand_over_at_)
+            hand_over_at_ = intro_age_;
+        const float chime_at = context_.settings.reduced_motion ? kCalmChimeAt : kIntroChimeAt;
+        if (!chimed_ && (intro_age_ >= chime_at || intro_age_ >= hand_over_at_))
+        {
+            chimed_ = true;
+            feedback.play(audio::Cue::welcome);
+        }
+        // Home's own entrance (age_) runs during the hand-over's second part, beneath the word.
+        const float home_from = context_.settings.reduced_motion ? 0.0f : kIntroHomeFrom;
+        age_ = std::max(0.0f, intro_age_ - hand_over_at_ - home_from * hand_over_seconds());
+        if (intro_age_ >= hand_over_at_ + hand_over_seconds())
+            intro_ = false;
+    }
+
+    void draw_intro(gfx::DrawList &list) const
+    {
+        const ui::Fonts &fonts = context_.fonts;
+        const bool calm = context_.settings.reduced_motion;
+        const float t = intro_age_;
+        const float hand = tween::clamp01((t - hand_over_at_) / hand_over_seconds());
+        const float fly = calm ? 0.0f : tween::cubic_in_out(hand);
+        constexpr float kWidth = gfx::kVirtualWidth;
+        constexpr float kHeight = gfx::kVirtualHeight;
+        constexpr float kCentre = kWidth * 0.5f;
+
+        // The dark screen lifts off Home once the word is on its way.
+        const float home_from = calm ? 0.0f : kIntroHomeFrom;
+        const float cover =
+            1.0f - tween::smoothstep(tween::clamp01((hand - home_from) / (1.0f - home_from)));
+        list.rounded_rect({0, 0, kWidth, kHeight}, 0, kBlack.with_alpha(cover));
+        // A red light behind the word that blooms with the chime.
+        const float bloom =
+            tween::cubic_out(tween::clamp01((t - (calm ? 0.0f : kIntroChimeAt - 0.2f)) / 0.8f));
+        list.glow({kCentre - 360, kIntroBaseline - 130, 720, 140}, 70, 320,
+                  kAccent.with_alpha(0.13f * bloom * (1.0f - hand)));
+
+        // The word: big in the middle, then (the hand-over) the top bar's own size and place.
+        const float settle = calm ? 1.0f
+                                  : std::max(tween::cubic_out(tween::clamp01(
+                                                 (t - kIntroLetterStart) /
+                                                 (kIntroLetterStep * 8 + kIntroLetterSeconds))),
+                                             hand);
+        const float size = tween::lerp(kIntroWordSize, kWordmarkSize, fly);
+        const float tracking =
+            size * (kWordmarkTracking / kWordmarkSize) + kIntroSpread * (1.0f - settle);
+        const float width = fonts.display.measure(kWordmark, size, tracking);
+        const float left = tween::lerp(kCentre - width * 0.5f, kMargin, fly);
+        const float baseline = tween::lerp(kIntroBaseline, kWordmarkBaseline, fly);
+        const float word_alpha =
+            calm ? tween::smoothstep(tween::clamp01(t / 0.4f)) * (1.0f - hand) : 1.0f;
+
+        // Letter by letter, each where the whole word would put it (kerning included), so the
+        // landed word matches the top bar's to the pixel.
+        const std::string_view word = kWordmark;
+        const auto draw_word = [&](Color color)
+        {
+            for (std::size_t i = 0; i < word.size(); ++i)
+            {
+                const float arrive =
+                    calm ? 1.0f
+                         : std::max(tween::clamp01((t - kIntroLetterStart -
+                                                    kIntroLetterStep * static_cast<float>(i)) /
+                                                   kIntroLetterSeconds),
+                                    hand);
+                const float pen = fonts.display.measure(word.substr(0, i + 1), size, tracking) -
+                                  fonts.display.measure(word.substr(i, 1), size, 0.0f);
+                const float rise = 30.0f * (1.0f - tween::cubic_out(arrive));
+                const float alpha = tween::smoothstep(tween::clamp01(arrive * 1.8f)) * word_alpha;
+                ui::text(list, fonts.display, word.substr(i, 1), left + pen, baseline + rise, size,
+                         color.with_alpha(color.a * alpha));
+            }
+        };
+        draw_word(kAccent);
+
+        if (!calm && hand <= 0.0f)
+        {
+            // A band of light crosses the letters once they have locked: the word again in a
+            // pale red, clipped to a slanted band. Clips are upright rectangles, so the band is
+            // a stack of thin strips, each shifted a little, and its edges are softened by
+            // layers of falling width.
+            const float sweep = tween::clamp01((t - kIntroSweepAt) / kIntroSweepSeconds);
+            if (sweep > 0.0f && sweep < 1.0f)
+            {
+                const float x =
+                    tween::lerp(left - 200.0f, left + width + 200.0f, tween::smoothstep(sweep));
+                const Color light = gfx::mix(kAccent, kInk, 0.9f);
+                // Whole pixels: strips that met between pixels would overlap there or leave a
+                // gap, and both show as lines across the letters.
+                constexpr int kStrips = 14;
+                constexpr float kStrip = 8.0f;
+                const float widths[] = {240.0f, 160.0f, 96.0f, 44.0f};
+                const float alphas[] = {0.2f, 0.25f, 0.32f, 0.42f};
+                const float top = std::round(baseline - size * 0.82f);
+                for (int row = 0; row < kStrips; ++row)
+                {
+                    const float y = top + kStrip * static_cast<float>(row);
+                    const float lean =
+                        (baseline - size * 0.37f - y) * 0.4f; // leans right at the top
+                    for (int layer = 0; layer < 4; ++layer)
+                    {
+                        const float w = widths[layer];
+                        list.push_clip({x + lean - w * 0.5f, y, w, kStrip});
+                        draw_word(light.with_alpha(alphas[layer]));
+                        list.pop_clip();
+                    }
+                }
+            }
+        }
+
+        // The line and the tagline under the word; they go first when the word leaves.
+        const float under = (1.0f - tween::clamp01(hand * 3.0f)) * (calm ? word_alpha : 1.0f);
+        const float line =
+            calm ? 1.0f : tween::cubic_out(tween::clamp01((t - kIntroLineAt) / 0.45f));
+        const float half = 210.0f * line;
+        const float line_y = kIntroBaseline + 44.0f;
+        list.gradient_rect_h({kCentre - half, line_y, half, 2}, 0, kAccent.with_alpha(0.0f),
+                             kAccent.with_alpha(0.85f * under));
+        list.gradient_rect_h({kCentre, line_y, half, 2}, 0, kAccent.with_alpha(0.85f * under),
+                             kAccent.with_alpha(0.0f));
+        const float tagline =
+            calm ? 1.0f : tween::smoothstep(tween::clamp01((t - kIntroTaglineAt) / 0.4f));
+        ui::text(list, fonts.semibold, ui::upper(tr(slogan_)), kCentre,
+                 line_y + 50.0f + 8.0f * (1.0f - tagline), 20,
+                 kInk.with_alpha(0.62f * tagline * under), gfx::Align::center, 6.0f);
+        // The version and the author, small at the foot of the screen, as on a title card.
+        const std::string credit = std::string("v") + kAppVersion + "  \xC2\xB7  " + kAuthor;
+        ui::text(list, fonts.regular, credit, kCentre, kHeight - 84.0f, 18,
+                 kInk.with_alpha(0.34f * tagline * under), gfx::Align::center, 2.0f);
+    }
+
     void draw_top_bar(gfx::DrawList &list) const
     {
         const ui::Fonts &fonts = context_.fonts;
@@ -2804,10 +3004,9 @@ class Mediathek final : public app::Concept
         // A scrim keeps the bar legible over any billboard.
         list.gradient_rect({0, 0, gfx::kVirtualWidth, 170}, 0, kBlack.with_alpha(0.78f),
                            kBlack.with_alpha(0.0f));
-        const float y = 86.0f - 8.0f * (1.0f - in);
-        float x = ui::text(list, fonts.display, "MEDIATHEK", kMargin, y, 30, kAccent,
-                           gfx::Align::left, 5.0f);
-        x = kMargin + x + 64.0f;
+        const float y = kWordmarkBaseline - 8.0f * (1.0f - in);
+        float x =
+            kMargin + fonts.display.measure(kWordmark, kWordmarkSize, kWordmarkTracking) + 64.0f;
         const char *tabs[] = {tr(Text::tab_home), tr(Text::tab_movies), tr(Text::tab_series)};
         for (int i = 0; i < 3; ++i)
         {
@@ -2844,6 +3043,11 @@ class Mediathek final : public app::Concept
             list.arc(cx, y - 9, 11, 3, clock_ * 5.0f, 4.2f, kInk.with_alpha(0.8f));
         }
         list.pop_opacity();
+        // The wordmark stands still while the rest of the bar comes in: the launch intro flies
+        // its own word onto this place and hands over to it. Until it lands, this one waits.
+        if (!intro_ || context_.settings.reduced_motion)
+            ui::text(list, fonts.display, kWordmark, kMargin, kWordmarkBaseline, kWordmarkSize,
+                     kAccent, gfx::Align::left, kWordmarkTracking);
     }
 
     static std::string fit(const ui::FontRef &font, const std::string &text, float size,
@@ -4116,6 +4320,11 @@ class Mediathek final : public app::Concept
     float age_ = 0.0f;
     float clock_ = 0.0f;
     float tab_age_ = 1.0f;
+    bool intro_ = false; // the launch intro is on screen; it takes every input
+    float intro_age_ = 0.0f;
+    float hand_over_at_ = kIntroHandOverAt; // earlier when a button skips
+    bool chimed_ = false;
+    Text slogan_ = kSlogans[0];
 
     tween::Spring sheet_;
     int action_ = 0;

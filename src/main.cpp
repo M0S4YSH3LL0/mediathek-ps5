@@ -286,6 +286,8 @@ int main()
 
     // The movie side: library, artwork, resume points, player.
     media::Services services;
+    services.launch_intro = true;
+    services.intro_seed = static_cast<std::uint32_t>(std::time(nullptr));
     services.automatic_language = automatic_language;
     services.clock = [] { return static_cast<std::int64_t>(std::time(nullptr)); };
     {

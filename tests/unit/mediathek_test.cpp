@@ -870,6 +870,118 @@ TEST_F(MediathekTest, AnyInputInAnyStateStaysDrawable)
 }
 
 // The gear: Home, Movies, Series, Settings are one row of tabs for L1 and R1.
+// The launch intro: the design built as the app builds it, frame by frame.
+class MediathekIntroTest : public MediathekTest
+{
+  protected:
+    std::unique_ptr<app::Concept> make_with_intro()
+    {
+        services_.launch_intro = true;
+        auto design = concepts::make_mediathek(context_);
+        design->enter();
+        return design;
+    }
+
+    // Runs `seconds` of frames, `first` on the first of them; counts how often `cue` was asked.
+    int run(app::Concept &design, const InputFrame &first, float seconds,
+            audio::Cue cue = audio::Cue::welcome)
+    {
+        int count = 0;
+        InputFrame input = first;
+        for (int frame = 0, frames = static_cast<int>(seconds * 60.0f); frame < frames; ++frame)
+        {
+            feedback_.clear();
+            design.update(input, 1.0f / 60.0f, feedback_);
+            input = idle();
+            for (const audio::CueEvent &event : feedback_.cues)
+                count += event.cue == cue ? 1 : 0;
+            if (frame % 20 == 0)
+                expect_drawable(design);
+        }
+        return count;
+    }
+};
+
+TEST_F(MediathekIntroTest, TheIntroChimesOnceTakesTheInputAndHandsOverToHome)
+{
+    fill_library();
+    auto design = make_with_intro();
+    EXPECT_TRUE(design->greets_itself()); // the shell leaves the chime to the intro
+    EXPECT_EQ(run(*design, nav(Direction::right), 0.5f, audio::Cue::focus), 0); // no skip, no move
+    EXPECT_EQ(run(*design, idle(), 0.5f), 1); // the chime as the word locks
+    EXPECT_TRUE(design->greets_itself());
+    EXPECT_EQ(run(*design, idle(), 1.9f), 0); // the hand-over ends near 2.75 s
+    EXPECT_FALSE(design->greets_itself());
+
+    // Home takes the input now.
+    send(*design, nav(Direction::right), 0.3f);
+    EXPECT_TRUE(played(audio::Cue::focus));
+}
+
+TEST_F(MediathekIntroTest, AButtonSkipsToTheHandOverWithoutActing)
+{
+    fill_library();
+    auto design = make_with_intro();
+    // Cross in the first moment: the chime comes at once, and the details page does not open.
+    feedback_.clear();
+    design->update(press(Action::confirm), 1.0f / 60.0f, feedback_);
+    bool chimed = false;
+    bool opened = false;
+    for (const audio::CueEvent &event : feedback_.cues)
+    {
+        chimed = chimed || event.cue == audio::Cue::welcome;
+        opened = opened || event.cue == audio::Cue::open;
+    }
+    EXPECT_TRUE(chimed);
+    EXPECT_FALSE(opened);
+    EXPECT_EQ(run(*design, idle(), 0.85f), 0);
+    EXPECT_FALSE(design->greets_itself());
+}
+
+TEST_F(MediathekIntroTest, ReduceMotionMakesItAShortFade)
+{
+    fill_library();
+    settings_.reduced_motion = true;
+    auto design = make_with_intro();
+    EXPECT_EQ(run(*design, idle(), 1.7f), 1);
+    EXPECT_FALSE(design->greets_itself());
+}
+
+// The slogans are drawn in capitals, 20 px with 6 px tracking: each must fit inside the safe
+// area in both languages (German is longer), and each start can show any of them.
+TEST_F(MediathekIntroTest, EverySloganFitsTheScreenInBothLanguages)
+{
+    const Text slogans[] = {Text::slogan_youll_own, Text::slogan_nothing_expires,
+                            Text::slogan_no_subscription, Text::slogan_streaming_yours,
+                            Text::slogan_never_gone};
+    for (const hui::i18n::Language language :
+         {hui::i18n::Language::english, hui::i18n::Language::german})
+    {
+        hui::i18n::set_language(language);
+        for (const Text slogan : slogans)
+        {
+            const std::string shown = hui::ui::upper(tr(slogan));
+            EXPECT_LT(fonts_.semibold.measure(shown, 20, 6.0f), 1920.0f - 2.0f * 96.0f) << shown;
+        }
+    }
+    hui::i18n::set_language(hui::i18n::Language::english);
+
+    fill_library();
+    for (std::uint32_t seed = 0; seed < 8; ++seed)
+    {
+        services_.intro_seed = seed;
+        auto design = make_with_intro();
+        run(*design, idle(), 1.6f);
+    }
+}
+
+TEST_F(MediathekTest, WithoutTheIntroTheShellChimes)
+{
+    fill_library();
+    auto design = make();
+    EXPECT_FALSE(design->greets_itself());
+}
+
 TEST_F(MediathekTest, TheSettingsTabIsReachedWithTheTabKeysAndLeftWithBack)
 {
     fill_library();

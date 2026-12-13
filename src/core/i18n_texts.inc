@@ -16,6 +16,14 @@ HUI_TEXT(tab_home, "Home", "Start")
 HUI_TEXT(tab_movies, "Movies", "Filme")
 HUI_TEXT(tab_series, "Series", "Serien")
 HUI_TEXT(shelf_all_series, "All Series", "Alle Serien")
+
+// ---- the launch intro: one slogan under the wordmark, a different one each start (upper case
+// on screen). The first ones turn "you'll own nothing and be happy" round.
+HUI_TEXT(slogan_youll_own, "You\xE2\x80\x99ll own everything and be happy.", "Dir geh\xC3\xB6rt alles. Und du bist gl\xC3\xBC" "cklich.")
+HUI_TEXT(slogan_nothing_expires, "Nothing expires.", "Hier l\xC3\xA4uft nichts ab.")
+HUI_TEXT(slogan_no_subscription, "No subscription. No algorithm. Just your films.", "Kein Abo. Kein Algorithmus. Nur deine Filme.")
+HUI_TEXT(slogan_streaming_yours, "Streaming, but it\xE2\x80\x99s yours.", "Wie Streaming. Nur geh\xC3\xB6rt\xE2\x80\x99s dir.")
+HUI_TEXT(slogan_never_gone, "Never leaves the catalogue.", "Fliegt nie aus dem Katalog.")
 HUI_TEXT(series_one, "1 series", "1 Serie")
 HUI_TEXT(series_many, "{} series", "{} Serien")
 HUI_TEXT(seasons_one, "1 season", "1 Staffel")

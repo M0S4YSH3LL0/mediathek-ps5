@@ -5,6 +5,10 @@ The ELF loader on `127.0.0.1:9021` is not running, or no searched drive has a `m
 `tvshows` or `series` folder (or one of those below `mediathek`), nor one you added in
 Settings. Start the loader and press **Options**. See [Your library](LIBRARY.md).
 
+**Can I skip the intro at the start?**
+Yes: any button (not the sticks or the d-pad) jumps to its end, where the word moves up into
+the top bar.
+
 **Nothing appears after I copy the folder.**
 Wait ten seconds after the copy ends. If it still does not show, delete the title and
 copy it again (see [Install](../README.md#install)).

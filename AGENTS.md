@@ -215,6 +215,22 @@ first start with no file seeds it from the files' times, and entries are never d
 drive plugged in again is not "new"). Settings are read from
 `/app0/mediathek.env`.
 
+**The launch intro.** The app opens with the wordmark assembling in the middle of a dark screen
+(`draw_intro`, `update_intro` in `mediathek.cpp`, timings `kIntro*`), and it flies into the top
+bar's wordmark (`kWordmark*`; the bar's own one is drawn outside its fade, so the landing is
+seamless) while Home's entrance (`age_`) runs beneath it. It takes every input; any button skips
+to the hand-over, the d-pad does not. The shell's welcome chime is left to it
+(`Concept::greets_itself`), so the chime lands as the word locks. Only the app and the preview
+turn it on (`Services::launch_intro`); tests build the design without it. The band of light is
+the word again inside clips of whole pixels (strips between pixels show as lines). Reduce motion
+makes it a fade. The tour's first picture (`01-mediathek.png`, at 1.6 s) is the intro, and
+`intro-hand-over` the word on its way up. Under the word stands a slogan (`kSlogans`, the
+`slogan_*` texts, no quotation marks) picked by `Services::intro_seed`: the time at start on the
+console, 0 in the preview; `HUI_INTRO_SLOGAN=<n>` photographs another. A test checks each fits in
+both languages. The version and `kAuthor` stand small at the foot. Moving between Home's shelves and L1/R1 between tabs
+play `tick`: the paper set's `tick_*.wav` copied into `assets/audio/sfx/glass` (the design plays
+from one set), a short soft click in place of the swelling `tab`.
+
 **The settings page.** The gear tab (`Tab::settings` in `mediathek.cpp`) is a `ui::ListView` of
 categories on the left and a `ui::Form` with the chosen category's rows on the right, rebuilt
 when the list's focus moves (`build_settings_form`). Right or Cross enters the form; Left or Back

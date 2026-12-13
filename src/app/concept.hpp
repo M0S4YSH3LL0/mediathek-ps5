@@ -140,6 +140,12 @@ class Concept
     {
     }
     virtual void update(const InputFrame &input, float dt, Feedback &feedback) = 0;
+    // True when the design plays the welcome chime itself (an intro times it to its picture);
+    // the shell then leaves it out of the first frame.
+    virtual bool greets_itself() const
+    {
+        return false;
+    }
     // Must not change state: the shell may draw a design more than once per
     // frame (transitions, the glass copy).
     virtual void draw(Frame &frame) const = 0;

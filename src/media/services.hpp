@@ -32,6 +32,12 @@ struct Services
     // The screen goes out as HDR10 now: the platform draws the playing film's picture itself
     // (app::Frame::video) and the screen leaves its place clear. Set by the platform.
     bool hdr_output = false;
+    // The app opens with the wordmark intro (the console and the preview); tests leave it off
+    // so the design takes input from its first frame.
+    bool launch_intro = false;
+    // Picks the intro's slogan (modulo their number): the time at start on the console, so each
+    // start may show another; fixed in the preview, so its pictures stay the same.
+    std::uint32_t intro_seed = 0;
     // Fetches an episode's intro, recap and credits times from TheIntroDB. Null where there is
     // no network; episodes then have no skip button.
     SkipService *skips = nullptr;

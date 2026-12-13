@@ -120,7 +120,8 @@ void Shell::update(const InputFrame &input, float dt)
     if (!welcomed_)
     {
         welcomed_ = true;
-        feedback_.play(audio::Cue::welcome);
+        if (!concepts_[current_]->greets_itself())
+            feedback_.play(audio::Cue::welcome);
     }
 
     const int count = static_cast<int>(concepts_.size());

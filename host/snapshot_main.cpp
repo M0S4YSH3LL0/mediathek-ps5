@@ -402,6 +402,10 @@ int main(int argc, char **argv)
     hui::i18n::set_language(chosen);
     const bool german = chosen == hui::i18n::Language::german;
     hui::media::Services services;
+    services.launch_intro = true; // the tour's first pictures show it
+    // HUI_INTRO_SLOGAN=<n> shows another of the intro's slogans (they rotate on the console).
+    if (const char *slogan = std::getenv("HUI_INTRO_SLOGAN"))
+        services.intro_seed = static_cast<std::uint32_t>(std::atoi(slogan));
     // The console fetches covers; the preview only needs the action to show.
     services.refetch_cover = [](const std::string &) { return std::string(); };
     // Extra folders as the viewer might have added them (invented); the preview keeps none.

@@ -9,6 +9,11 @@
   TMDB's number, so a TMDB key) when an episode starts, and are kept in
   `/download0/hui/skip`. *Skip intros* in Settings > Playback: Button, Automatically or Off.
   Settings > About names TheIntroDB.
+- New: the app opens with a short intro. The *MEDIATHEK* wordmark assembles letter by letter in
+  the middle of a dark screen, the welcome chime lands as it locks, and the word then flies up
+  into its place in the top bar while Home comes in beneath it (about 2.7 s). Under the word
+  stands one of five slogans, another at each start ("You’ll own everything and be happy.",
+  "Nothing expires.", ...), and the version and author sit small at the foot. Any button skips to the end.
 - Moving between the shelves on Home and switching tabs with L1 and R1 makes a soft, short
   click instead of the longer swelling sound.
 
