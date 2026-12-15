@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- New: **network shares.** Films and series on a NAS or a computer play straight from it over
+  SMB. *Add network share* in Settings > Library asks for the server (its IP address), the share
+  and folder, the user and the password, tries the share before adding it, and says why when it
+  cannot (nothing answers, the password is refused, no such share or folder). Each share has the
+  Automatic, Movies or Series choice of a folder; posters and `.srt` files beside the films are
+  copied into the app's storage at each scan. A NAS that is off leaves its films out until it
+  answers again. Up to four shares; built with libsmb2.
 - New: **Skip intro** for series. While an episode's opening titles or its recap play, a
   *Skip intro* or *Skip recap* button shows at the bottom right, and Cross jumps past them;
   the *Up next* card appears when the end credits start, and Cross on it plays the next

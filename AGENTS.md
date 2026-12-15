@@ -41,12 +41,15 @@ src/media/                   the movie side, no platform code (mediainfo: langua
                                (poster, wallpaper, description), poster_cache,
                                hw_stream, yuv_picture (feeding the hardware decoder, its pictures to RGBA),
                                picture_pool (memory blocks for dav1d's pictures),
+                               network_share + share_service (NAS shares: the saved list,
+                               smb:// paths, the network index, the worker that lists them),
                                player.hpp (the interface), simulated_player (PC preview)
 src/core/i18n*               texts: i18n_texts.inc is THE table (English, German)
 src/platform/ps5/            ffmpeg_player, hw_decoder (the console's picture decoder), av1_decoder (dav1d, no
                              system calls: the tests run it), direct_memory, media_probe (stream list of a file, no
                              decoding), scanner (talks to the helper), display, video_out (HDR10 output),
-                             pad, audio_out, http + dns (own TLS client), system
+                             pad, audio_out, http + dns (own TLS client), system, smb (libsmb2:
+                             connect, list a share), media_file (a local or smb:// file for FFmpeg)
 src/runtime/app_heap.c       the app's own heap (see "Memory" below)
 helper/mt-scan.c             the scan helper payload, built into assets/helper/mt-scan.elf
 src/ui/, src/gfx/, src/audio/  the kit: components, themes, renderer, mixer
@@ -497,6 +500,32 @@ with a recap at 0-20 s, an intro to 1:15 and credits over the last 2 min (`host/
 The log says `[HUI] skip: s1e2 intro 1 recap 0 credits 1`, `none (404)` or `none (<error>)`: the
 evidence to ask for. Settings > About names TheIntroDB, as its terms ask.
 
+**Network shares.** A NAS is read over SMB 2/3 with libsmb2 (PacBrew, `PACBREW_PACKAGES` in the
+`Makefile`, linked statically, LGPL), its sync API only. The helper never sees a share: the app
+lists it itself on `media::ShareService`'s worker (`ps5::list_share`, 20 s timeout, 5 levels
+deep), after the helper's own scan or alone. A file on a share is the path
+`smb://server/share/folder/file.mkv` everywhere (library, ids, resume points), so a film's id does
+not change with the drive; `ps5::MediaFile` opens it (its own connection per open, `smb2_pread`
+at most the server's max read size) for the player and the probe, both through FFmpeg's custom
+AVIO. Pictures and subtitles beside the films are copied into `/download0/hui/net/<crc>.<ext>`
+(only when the size changed) and are their entries' `readable` path. The shares are kept in
+`/download0/hui/network-shares.txt` (`mediathek-shares 1`, a tab between fields, the password in
+hex: that hides it from a glance, it is not encryption; never log it), at most
+`kMaxNetworkShares` (4), and their last listing in `/download0/hui/network-index.txt` (the
+helper's index format), loaded at start so the films are there while the NAS wakes. A share that
+does not answer keeps nothing of the old listing: its films go until the next scan, its row
+says why (`Services::share_problems`). *Add network share* (Settings > Library) is four
+`ui::InputPrompt` steps, then `Services::check_share` lists the share once (`take_check`) before
+it is saved. A user left empty connects as `guest`; `DOMAIN\user` sets the domain. The server must
+be an IP or a name the DNS server knows: `mt_getaddrinfo` has no mDNS or NetBIOS. libsmb2 brings
+the imports `readv`, `writev`, `select`, `random`, `srandom` and `asprintf`; `getprotobyname` and
+`getlogin_r` are answered in `libc_gaps.c` so no new module is needed. The preview fakes the check
+(`192.168.1.99` fails, anything else finds 14 videos). The log: `[HUI] network shares=N`,
+`[HUI] share <server>: N videos, M pictures and subtitles in T ms`, `connect failed (code) ...`,
+`opened, N MB, reads of K KB`. Checked on the console: the app starts with libsmb2, adds a real
+NAS and plays from it. Still open: whether a 4K remux reads fast enough (one request at a time, no
+read-ahead).
+
 **Pitfalls that have already cost time**
 
 - Shell heredocs mangle backslashes. Write source files with an editor tool.
@@ -562,5 +591,6 @@ Read [docs/CONSOLE_VALIDATION.md](docs/CONSOLE_VALIDATION.md) first. In short:
   switched with Square. Checked in 1.1.0: TMDB's year for a film or series (and its seasons)
   named without one, the details page's larger cover and longer descriptions, and L1 in the
   player (start again; twice, the episode before). AV1 through dav1d: the app starts
-  with it, and a 1080p HDR MKV plays and seeks smoothly. A forced `.srt` file, 7.1 and 4K AV1 are
+  with it, and a 1080p HDR MKV plays and seeks smoothly. Network shares: adding a NAS share and
+  playing from it. A forced `.srt` file, 7.1 and 4K AV1 are
   *not verified* yet.

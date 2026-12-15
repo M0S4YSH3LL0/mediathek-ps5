@@ -62,6 +62,7 @@ Circle to go back. Changes apply at once and save themselves.
 | General | UI sounds | Menu sounds on or off. |
 | Library | Reload all covers and infos | Fetches everything from TMDB again, with a message that counts the progress. |
 | Library | Media folders | Folders searched besides `movies`, `tvshows`, `series` and those below `mediathek`: add a path or a name, choose Automatic, Movies or Series for each with left and right, or choose one to remove it. Each change scans again. See [Your library](LIBRARY.md#other-folders). |
+| Library | Network shares | Folders on a NAS or a computer over SMB: add one with its server, share and folder, user and password (it is tried before it is added), choose Automatic, Movies or Series with left and right, or choose one to remove it. See [Network shares](LIBRARY.md#network-shares). |
 | About | Version | The version and when this build was made. |
 | About | Author | Who made the app. |
 | About | Skip times | Where the skip times come from: TheIntroDB. |

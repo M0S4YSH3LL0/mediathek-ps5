@@ -41,6 +41,36 @@ every drive. Up to eight. Left and right on a folder choose what it holds:
 
 Choose a folder to remove it. Cross on the "No media found" screen goes straight there.
 
+## Network shares
+
+Films and series on a NAS or a computer are played straight from it, over SMB (the Windows
+file sharing that NAS boxes offer). Add one in **Settings > Library > Add network share**; the
+keyboard asks for four things, one after another:
+
+1. **Server:** its IP address, such as `192.168.1.20`. A name works when your router's DNS
+   knows it; `nas.local` and Windows network names mostly do not, so the IP address is the
+   safe choice. `192.168.1.20/Media/Movies` typed whole fills in the next step too.
+2. **Share and folder:** the share's name, and a folder in it if you like: `Media` or
+   `Media/Movies`.
+3. **User name:** empty for guest access; `DOMAIN\name` names a domain.
+4. **Password:** empty when there is none.
+
+**Connect** then looks at the share once before it is added: it says when nothing answers,
+when the user or the password is refused, or when the share or the folder is not there, and
+**Edit** goes back with what you typed. Up to four shares; each is listed again at every scan,
+and left and right choose what it holds, as for a folder (Automatic, Movies, Series).
+
+- **Pictures and subtitles:** posters, wallpapers and `.srt` files beside the films are
+  copied into the app's storage at each scan (only those that changed), so they show as for a
+  film on a drive.
+- **A NAS that is off:** its films and series are left out until it answers again; a message
+  says so after the scan, and its row in Settings tells why. The last list is kept, so they
+  are there at once at the next start while the NAS wakes up.
+- **The password** is kept in the app's own storage (`/download0/hui/network-shares.txt`),
+  which only the app reads. A user with read access to the media share is enough.
+- **Speed:** a film is read over the network as it plays. A wired connection is the safe
+  choice for 4K remuxes.
+
 ## Series
 
 Put series in a `tvshows` or `series` folder (also `TV Shows`, `mediathek/tvshows` and

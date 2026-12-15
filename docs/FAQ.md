@@ -5,6 +5,12 @@ The ELF loader on `127.0.0.1:9021` is not running, or no searched drive has a `m
 `tvshows` or `series` folder (or one of those below `mediathek`), nor one you added in
 Settings. Start the loader and press **Options**. See [Your library](LIBRARY.md).
 
+**My NAS share is not found, or its films are missing.**
+Type the NAS's IP address as the server: `nas.local` and Windows network names do not resolve
+on the console. The share must speak SMB 2 or 3 (SMB 1 alone is not enough), and the user
+needs read access. A NAS that sleeps may answer too late for the scan: press **Options** to
+scan again once it is awake. See [Network shares](LIBRARY.md#network-shares).
+
 **Can I skip the intro at the start?**
 Yes: any button (not the sticks or the d-pad) jumps to its end, where the word moves up into
 the top bar.
