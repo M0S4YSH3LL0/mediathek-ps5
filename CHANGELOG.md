@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (01.000.120)
 
 - New: **network shares.** Films and series on a NAS or a computer play straight from it over
   SMB. *Add network share* in Settings > Library asks for the server (its IP address), the share

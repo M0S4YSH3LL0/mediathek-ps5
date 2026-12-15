@@ -1,6 +1,6 @@
 # What has been tested
 
-Version 1.1.0 (`contentVersion` 01.000.110).
+Version 1.2.0 (`contentVersion` 01.000.120).
 
 **Checked on the author's console, firmware 12.70:** the scan, covers and descriptions,
 the details page, a large 1080p H.264 MKV with sound, seeking, audio and subtitle
@@ -17,10 +17,12 @@ inside a film and switching them mid-film and after a seek, the subtitle source,
 an HDR TV, 5.1 sound on the 8-channel output, the audio language and the Stereo output, and
 a film's own forced subtitles shown by themselves, following the sound switched with Square;
 and (1.1.0) AV1 through dav1d (a 1080p HDR film, seeking included), the larger details page,
-the year from TMDB and L1 in the player. The loader version was not recorded. Reports from
+the year from TMDB and L1 in the player; and (1.2.0) network shares (adding a NAS share and
+playing from it), *Skip intro* and *Skip recap* with the *Up next* card at the credits, the
+launch intro, and the soft click between shelves and tabs. The loader version was not recorded. Reports from
 other firmware are welcome.
 
-**Not checked on a console:** 4K AV1 films, 4K H.264, HLG and Dolby Vision films, 7.1 sound,
+**Not checked on a console:** whether a 4K remux reads fast enough from a NAS, 4K AV1 films, 4K H.264, HLG and Dolby Vision films, 7.1 sound,
 a forced subtitle file (`Film.de.forced.srt`), and the fallback to the CPU when the graphics
 chip cannot convert a picture.
 

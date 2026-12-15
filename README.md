@@ -7,7 +7,7 @@
 **A Netflix-style library for your movies and series on PS5.**<br>
 Put your films in a `movies` folder and your series in `tvshows`. Mediathek finds them, fetches their posters and plays them.
 
-[![Version 1.1.0](https://img.shields.io/badge/version-1.1.0-F83A4C)](CHANGELOG.md)
+[![Version 1.2.0](https://img.shields.io/badge/version-1.2.0-F83A4C)](CHANGELOG.md)
 [![Platform: PS5](https://img.shields.io/badge/platform-PS5-F83A4C)](#install)
 [![Tested on: PS5 firmware 12.70](https://img.shields.io/badge/tested%20on-FW%2012.70-F83A4C)](docs/STATUS.md)
 [![Languages: English, German](https://img.shields.io/badge/languages-EN%20%7C%20DE-F83A4C)](docs/SETTINGS.md#language)
@@ -61,7 +61,7 @@ about ten seconds until it appears on the home screen.
 
 ## Documentation
 
-- [Your library](docs/LIBRARY.md): folders, series, pictures, subtitles
+- [Your library](docs/LIBRARY.md): folders, network shares, series, pictures, subtitles
 - [Playback and controls](docs/PLAYBACK.md): formats, HDR, the buttons
 - [Settings, covers and language](docs/SETTINGS.md)
 - [FAQ](docs/FAQ.md)
@@ -79,7 +79,7 @@ about ten seconds until it appears on the home screen.
 
 ## Status
 
-Version 1.1.0, tested on firmware 12.70. Details in [docs/STATUS.md](docs/STATUS.md).
+Version 1.2.0, tested on firmware 12.70. Details in [docs/STATUS.md](docs/STATUS.md).
 
 ## Credits
 
@@ -90,7 +90,8 @@ by BlackBearReloaded, with sound effects from
 [ProsperoPuzzles](https://github.com/blackbearreloaded/ProsperoPuzzles);
 [Mesa](https://mesa3d.org/), the [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk),
 [FFmpeg](https://ffmpeg.org/) (PacBrew's build), [dav1d](https://code.videolan.org/videolan/dav1d),
-[The Movie Database](https://www.themoviedb.org/), and the fonts
+[libsmb2](https://github.com/sahlberg/libsmb2), [The Movie Database](https://www.themoviedb.org/),
+[TheIntroDB](https://theintrodb.org) for the skip times, and the fonts
 [Inter](https://github.com/rsms/inter), [Montserrat](https://github.com/JulietaUla/Montserrat),
 [DejaVu](https://dejavu-fonts.github.io/), [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P),
 [Patrick Hand](https://fonts.google.com/specimen/Patrick+Hand) and [stb](https://github.com/nothings/stb).

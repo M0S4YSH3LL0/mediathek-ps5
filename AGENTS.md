@@ -591,6 +591,7 @@ Read [docs/CONSOLE_VALIDATION.md](docs/CONSOLE_VALIDATION.md) first. In short:
   switched with Square. Checked in 1.1.0: TMDB's year for a film or series (and its seasons)
   named without one, the details page's larger cover and longer descriptions, and L1 in the
   player (start again; twice, the episode before). AV1 through dav1d: the app starts
-  with it, and a 1080p HDR MKV plays and seeks smoothly. Network shares: adding a NAS share and
-  playing from it. A forced `.srt` file, 7.1 and 4K AV1 are
+  with it, and a 1080p HDR MKV plays and seeks smoothly. Checked in 1.2.0: network shares (adding
+  a NAS share and playing from it), Skip intro and recap with the Up next card at the credits,
+  the launch intro, and the soft click between shelves and tabs. A forced `.srt` file, 7.1 and 4K AV1 are
   *not verified* yet.
