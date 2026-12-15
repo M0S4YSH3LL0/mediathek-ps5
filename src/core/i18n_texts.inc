@@ -180,6 +180,58 @@ HUI_TEXT(folder_remove_body,
 HUI_TEXT(folder_remove_do, "Remove", "Entfernen")
 HUI_TEXT(folder_removed, "Folder removed. Looking for movies and series\xE2\x80\xA6",
          "Ordner entfernt. Suche nach Filmen und Serien\xE2\x80\xA6")
+// Network shares (Settings > Library): a folder on a NAS or a computer, over SMB.
+HUI_TEXT(settings_shares, "Network shares", "Netzwerkfreigaben")
+HUI_TEXT(settings_add_share, "Add network share", "Netzwerkfreigabe hinzuf\xC3\xBCgen")
+HUI_TEXT(settings_add_share_hint, "A folder on a NAS or a computer, shared over SMB",
+         "Ein Ordner auf einem NAS oder Computer, per SMB freigegeben")
+HUI_TEXT(settings_share_problem, "No answer at the last scan: {}",
+         "Bei der letzten Suche keine Antwort: {}")
+HUI_TEXT(share_server_title, "Network share: server", "Netzwerkfreigabe: Server")
+HUI_TEXT(share_server_placeholder, "Its IP address, such as 192.168.1.20",
+         "Seine IP-Adresse, etwa 192.168.1.20")
+HUI_TEXT(share_path_title, "Network share: share and folder",
+         "Netzwerkfreigabe: Freigabe und Ordner")
+HUI_TEXT(share_path_placeholder, "Media/Movies, or the share alone",
+         "Medien/Filme oder nur die Freigabe")
+HUI_TEXT(share_user_title, "Network share: user name", "Netzwerkfreigabe: Benutzername")
+HUI_TEXT(share_user_placeholder, "Empty for guest access", "Leer f\xC3\xBCr Gastzugang")
+HUI_TEXT(share_password_title, "Network share: password", "Netzwerkfreigabe: Passwort")
+HUI_TEXT(share_password_placeholder, "Empty when there is none", "Leer, wenn es keins gibt")
+HUI_TEXT(share_next, "Next", "Weiter")
+HUI_TEXT(share_back, "Back", "Zur\xC3\xBC" "ck")
+HUI_TEXT(share_connect, "Connect", "Verbinden")
+HUI_TEXT(share_invalid_server, "Type the server's IP address or name",
+         "Gib die IP-Adresse oder den Namen des Servers ein")
+HUI_TEXT(share_invalid_path, "Type the share's name, and a folder in it if you like",
+         "Gib den Namen der Freigabe ein, auf Wunsch mit einem Ordner darin")
+HUI_TEXT(share_known, "That share is already in the list", "Die Freigabe steht schon in der Liste")
+HUI_TEXT(share_full, "At most {} network shares", "H\xC3\xB6" "chstens {} Netzwerkfreigaben")
+HUI_TEXT(share_connecting_title, "Connecting\xE2\x80\xA6", "Verbinde\xE2\x80\xA6")
+HUI_TEXT(share_connecting_body,
+         "Looking for movies and series on {}. A NAS that is asleep takes a moment to wake.",
+         "Suche nach Filmen und Serien auf {}. Ein NAS im Ruhezustand braucht einen Moment.")
+HUI_TEXT(share_failed_title, "The share could not be opened",
+         "Die Freigabe lie\xC3\x9F sich nicht \xC3\xB6" "ffnen")
+HUI_TEXT(share_edit, "Edit", "Bearbeiten")
+HUI_TEXT(share_error_unreachable,
+         "Nothing answered at {}. Is it switched on and in the same network? A name such as "
+         "nas.local is often not found: try its IP address.",
+         "Unter {} hat nichts geantwortet. Ist es eingeschaltet und im selben Netzwerk? Ein Name "
+         "wie nas.local wird oft nicht gefunden: Versuche die IP-Adresse.")
+HUI_TEXT(share_error_denied, "The server refused the user name or the password.",
+         "Der Server hat Benutzername oder Passwort abgelehnt.")
+HUI_TEXT(share_error_no_share, "The server has no share called {}.",
+         "Der Server hat keine Freigabe namens {}.")
+HUI_TEXT(share_error_no_folder, "The share has no folder {}.",
+         "In der Freigabe gibt es den Ordner {} nicht.")
+HUI_TEXT(share_error_other, "The server said: {}", "Der Server meldet: {}")
+HUI_TEXT(share_added, "Network share added: {} videos", "Netzwerkfreigabe hinzugef\xC3\xBCgt: {} Videos")
+HUI_TEXT(share_remove_title, "Stop using this network share?",
+         "Diese Netzwerkfreigabe nicht mehr nutzen?")
+HUI_TEXT(share_removed, "Network share removed", "Netzwerkfreigabe entfernt")
+HUI_TEXT(share_scan_failed, "{} did not answer. Its movies and series are left out for now",
+         "{} antwortet nicht. Seine Filme und Serien fehlen vorerst")
 HUI_TEXT(hint_change, "Change", "\xC3\x84ndern")
 HUI_TEXT(hint_open, "Open", "\xC3\x96" "ffnen")
 
@@ -298,6 +350,7 @@ HUI_TEXT(drive_internal, "Internal", "Intern")
 HUI_TEXT(drive_usb, "USB {}", "USB {}")
 HUI_TEXT(drive_extended, "Drive {}", "Laufwerk {}")
 HUI_TEXT(drive_library, "Library", "Bibliothek")
+HUI_TEXT(drive_network, "Network", "Netzwerk")
 
 // ---- the scan helper
 HUI_TEXT(scan_missing, "The scanner (mt-scan.elf) is missing from the app folder.",

@@ -19,6 +19,7 @@
 #include "platform/ps5/av_names.hpp"
 #include "platform/ps5/direct_memory.hpp"
 #include "platform/ps5/hw_decoder.hpp"
+#include "platform/ps5/media_file.hpp"
 #include "platform/ps5/system.hpp"
 
 #include <fcntl.h>
@@ -180,10 +181,11 @@ using av::audio_name;
 using av::layout_name;
 using av::video_name;
 
-// The film file behind FFmpeg's reads, with a count of what the drive gave.
+// The film file behind FFmpeg's reads (on a drive or a network share), with a count of what
+// the drive or the network gave.
 struct FileSource
 {
-    int fd = -1;
+    MediaFile file;
     std::atomic<std::int64_t> bytes{0};
     std::atomic<std::int64_t> micros{0};
 };
@@ -192,26 +194,22 @@ int read_file(void *opaque, std::uint8_t *buffer, int size)
 {
     auto *source = static_cast<FileSource *>(opaque);
     const std::int64_t began = sys::monotonic_us();
-    const ssize_t got = ::read(source->fd, buffer, static_cast<std::size_t>(size));
+    const int got = source->file.read(buffer, size);
     source->micros.fetch_add(sys::monotonic_us() - began, std::memory_order_relaxed);
     if (got < 0)
-        return AVERROR(errno);
+        return AVERROR(-got);
     if (got == 0)
         return AVERROR_EOF;
     source->bytes.fetch_add(got, std::memory_order_relaxed);
-    return static_cast<int>(got);
+    return got;
 }
 
 std::int64_t seek_file(void *opaque, std::int64_t offset, int whence)
 {
     auto *source = static_cast<FileSource *>(opaque);
     if ((whence & AVSEEK_SIZE) != 0)
-    {
-        struct stat info = {};
-        return ::fstat(source->fd, &info) == 0 ? static_cast<std::int64_t>(info.st_size) : -1;
-    }
-    const off_t at = ::lseek(source->fd, static_cast<off_t>(offset), whence & ~AVSEEK_FORCE);
-    return at < 0 ? -1 : static_cast<std::int64_t>(at);
+        return source->file.size();
+    return source->file.seek(offset, whence & ~AVSEEK_FORCE);
 }
 
 class Lock
@@ -276,8 +274,7 @@ class Session
             av_freep(&io_->buffer); // FFmpeg may have swapped it for a bigger one
             avio_context_free(&io_);
         }
-        if (source_.fd >= 0)
-            ::close(source_.fd);
+        source_.file.close();
         pthread_cond_destroy(&wake_);
         pthread_mutex_destroy(&mutex_);
     }
@@ -715,11 +712,10 @@ class Session
         // A drive can take a while to spin up; the default probe reads little.
         av_dict_set(&options, "analyzeduration", "6000000", 0);
         av_dict_set(&options, "probesize", "20000000", 0);
-        source_.fd = ::open(path_.c_str(), O_RDONLY);
-        if (source_.fd < 0)
+        if (const int opened = source_.file.open(path_); opened < 0)
         {
             av_dict_free(&options);
-            return fail(i18n::tr(i18n::Text::err_open_file), AVERROR(errno));
+            return fail(i18n::tr(i18n::Text::err_open_file), AVERROR(-opened));
         }
         auto *buffer = static_cast<std::uint8_t *>(av_malloc(kReadBuffer));
         io_ = buffer != nullptr ? avio_alloc_context(buffer, kReadBuffer, 0, &source_, &read_file,

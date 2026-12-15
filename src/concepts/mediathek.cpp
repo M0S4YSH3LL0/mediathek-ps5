@@ -27,6 +27,7 @@
 #include "core/tween.hpp"
 #include "media/library.hpp"
 #include "media/mediainfo.hpp"
+#include "media/network_share.hpp"
 #include "media/scan_folders.hpp"
 #include "media/services.hpp"
 #include "media/show_progress.hpp"
@@ -139,7 +140,27 @@ enum SettingsRow : int
     kRowSkipCredit,
     kRowFoldersAlways,
     kRowAddFolder,
+    kRowAddShare,
     kRowFolderFirst = 100, // the viewer's folder i is kRowFolderFirst + i
+    kRowShareFirst = 200,  // the viewer's network share i is kRowShareFirst + i
+};
+
+// The steps of adding a network share, on one prompt.
+enum class ShareStep : std::uint8_t
+{
+    server,
+    path,
+    user,
+    password,
+};
+
+// What the network share dialog asks or says.
+enum class ShareDialog : std::uint8_t
+{
+    none,
+    connecting, // waiting for Services::share_check
+    failed,     // Edit goes back to the steps with what was typed
+    remove,
 };
 
 // What Settings::home_shelves holds, in the order of the row's options.
@@ -321,6 +342,12 @@ constexpr app::TourStep kTour[] = {
     {0.9f, 0, Direction::none, "settings-library"},
     {0.2f, action_bit(Action::confirm)},
     {0.9f, 0, Direction::none, "folder-prompt"},
+    {0.3f, action_bit(Action::back)},
+    {0.3f, 0, Direction::down},
+    {0.9f, 0, Direction::none, "settings-share"},
+    {0.3f, 0, Direction::down},
+    {0.2f, action_bit(Action::confirm)},
+    {0.9f, 0, Direction::none, "share-prompt"},
     {0.3f, action_bit(Action::back)},
     {0.3f, action_bit(Action::back)},
     {0.3f, 0, Direction::down},
@@ -545,6 +572,28 @@ class Mediathek final : public app::Concept
             // that fits the app.
             notify(feedback, i18n::format(Text::scan_found, library_count()), audio::Cue::notify);
             svc_->scan_found = -1;
+        }
+        if (!svc_->share_note.empty())
+        {
+            notify(feedback, svc_->share_note, audio::Cue::error);
+            svc_->share_note.clear();
+        }
+        if (svc_->share_checked)
+        {
+            svc_->share_checked = false;
+            share_answered(feedback);
+        }
+        // A scan says which shares did not answer; a Library page on screen shows it at once.
+        if (svc_->share_problems != shown_share_problems_)
+        {
+            shown_share_problems_ = svc_->share_problems;
+            if (tab_ == Tab::settings && settings_list_.focus() == kCategoryLibrary)
+            {
+                const int focused = settings_form_.focus_id();
+                build_settings_form();
+                focus_settings_form(settings_in_form_);
+                settings_form_.focus_row(focused, true);
+            }
         }
         update_reload_progress(feedback);
 
@@ -882,7 +931,12 @@ class Mediathek final : public app::Concept
                 add_folder(folder_prompt_.text(), feedback);
             return;
         }
-        if (reload_dialog_.is_open() || folder_dialog_.is_open())
+        if (share_prompt_.is_open())
+        {
+            update_share_prompt(input, feedback);
+            return;
+        }
+        if (reload_dialog_.is_open() || folder_dialog_.is_open() || share_dialog_.is_open())
         {
             update_settings(input, feedback);
             return;
@@ -1085,6 +1139,7 @@ class Mediathek final : public app::Concept
         reload_dialog_.style.frosted = false;
         reload_dialog_.style.reduced_motion = calm;
         folder_dialog_.style = reload_dialog_.style;
+        share_dialog_.style = reload_dialog_.style;
         setup_folder_prompt();
     }
 
@@ -1219,6 +1274,7 @@ class Mediathek final : public app::Concept
                 add.description = tr(Text::settings_add_folder_hint);
                 add.chevron = true;
             }
+            build_share_rows();
             break;
         default:
             // Says which build this is: whether the console runs the one you just made. The
@@ -1308,6 +1364,11 @@ class Mediathek final : public app::Concept
                 remove_folder(feedback);
             return;
         }
+        if (share_dialog_.is_open())
+        {
+            update_share_dialog(input, feedback);
+            return;
+        }
         const bool sideways = input.nav == Direction::left || input.nav == Direction::right;
         if (!settings_in_form_)
         {
@@ -1348,7 +1409,7 @@ class Mediathek final : public app::Concept
         // A folder's row is a choice of what it holds, but confirm there offers to remove the
         // folder, as before: the form would only step to the next choice.
         if (const int focused = settings_form_.focus_id();
-            input.is_pressed(Action::confirm) && is_folder_row(focused))
+            input.is_pressed(Action::confirm) && (is_folder_row(focused) || is_share_row(focused)))
         {
             activate_setting(focused, feedback);
             return;
@@ -1358,6 +1419,12 @@ class Mediathek final : public app::Concept
             apply_setting(settings_form_.changed_id());
         else if (event == ui::Event::activated)
             activate_setting(settings_form_.changed_id(), feedback);
+    }
+
+    bool is_share_row(int row) const
+    {
+        return row >= kRowShareFirst &&
+               static_cast<std::size_t>(row - kRowShareFirst) < svc_->network_shares.size();
     }
 
     bool is_folder_row(int row) const
@@ -1380,6 +1447,19 @@ class Mediathek final : public app::Concept
                        audio::Cue::error);
             else
                 folder_prompt_.open(feedback);
+        }
+        else if (row == kRowAddShare)
+        {
+            if (svc_->network_shares.size() >= media::kMaxNetworkShares)
+                notify(feedback,
+                       i18n::format(Text::share_full, std::to_string(media::kMaxNetworkShares)),
+                       audio::Cue::error);
+            else
+                start_share_entry(feedback);
+        }
+        else if (is_share_row(row))
+        {
+            ask_remove_share(static_cast<std::size_t>(row - kRowShareFirst), feedback);
         }
         else if (is_folder_row(row))
         {
@@ -1443,6 +1523,286 @@ class Mediathek final : public app::Concept
         build_settings_form();
     }
 
+    // ---- network shares (Settings > Library)
+
+    static std::string share_label(const media::NetworkShare &share)
+    {
+        return share.server + "/" + share.path;
+    }
+
+    // The shares under their own header: each a choice of what it holds, as a folder is, and
+    // then the way to add one where the platform can reach a network.
+    void build_share_rows()
+    {
+        const bool can_add = svc_->network_shares_changed && svc_->check_share;
+        if (svc_->network_shares.empty() && !can_add)
+            return;
+        settings_form_.add_header(tr(Text::settings_shares));
+        for (std::size_t i = 0; i < svc_->network_shares.size(); ++i)
+        {
+            const media::NetworkShare &share = svc_->network_shares[i];
+            ui::FormRow &row = settings_form_.add_choice(
+                kRowShareFirst + static_cast<int>(i), share_label(share),
+                {tr(Text::folder_content_auto), tr(Text::tab_movies), tr(Text::tab_series)},
+                static_cast<int>(share.content));
+            const std::string problem =
+                i < svc_->share_problems.size() ? svc_->share_problems[i] : std::string();
+            row.description = problem.empty()
+                                  ? i18n::format(Text::settings_folder_hint,
+                                                 media::drive_label(media::share_root(share) + "/"))
+                                  : i18n::format(Text::settings_share_problem, problem);
+        }
+        if (can_add)
+        {
+            ui::FormRow &add =
+                settings_form_.add_action(kRowAddShare, tr(Text::settings_add_share));
+            add.description = tr(Text::settings_add_share_hint);
+            add.chevron = true;
+        }
+    }
+
+    void start_share_entry(app::Feedback &feedback)
+    {
+        share_draft_ = media::NetworkShare{};
+        open_share_step(ShareStep::server, std::string(), feedback);
+    }
+
+    // One prompt for all four steps, set up for the one shown: the server and the path get the
+    // keys a path needs, the password shows masks, and only the user and the password may stay
+    // empty. Back on a later step returns to the one before with what was typed there.
+    void open_share_step(ShareStep step, const std::string &text, app::Feedback &feedback)
+    {
+        share_step_ = step;
+        ui::InputPrompt &prompt = share_prompt_;
+        prompt.style = folder_prompt_.style;
+        prompt.keyboard.style = folder_prompt_.keyboard.style;
+        const bool last = step == ShareStep::password;
+        prompt.style.password = last;
+        prompt.style.allow_empty = step == ShareStep::user || last;
+        prompt.style.done_label = tr(last ? Text::share_connect : Text::share_next);
+        prompt.style.cancel_label =
+            tr(step == ShareStep::server ? Text::folder_cancel : Text::share_back);
+        prompt.keyboard.style.done_label = prompt.style.done_label;
+        Text title = Text::share_server_title;
+        Text placeholder = Text::share_server_placeholder;
+        std::size_t length = media::kMaxShareServerLength;
+        switch (step)
+        {
+        case ShareStep::server:
+            prompt.style.empty_error = tr(Text::share_invalid_server);
+            break;
+        case ShareStep::path:
+            title = Text::share_path_title;
+            placeholder = Text::share_path_placeholder;
+            length = media::kMaxSharePathLength;
+            prompt.style.empty_error = tr(Text::share_invalid_path);
+            break;
+        case ShareStep::user:
+            title = Text::share_user_title;
+            placeholder = Text::share_user_placeholder;
+            length = media::kMaxShareUserLength;
+            break;
+        case ShareStep::password:
+            title = Text::share_password_title;
+            placeholder = Text::share_password_placeholder;
+            length = media::kMaxSharePasswordLength;
+            break;
+        }
+        prompt.style.max_length = static_cast<int>(length);
+        prompt.set_title(tr(title));
+        prompt.field.set_placeholder(tr(placeholder));
+        // A user name or a password has letters of both cases and any sign: the full keys.
+        if (step == ShareStep::server || step == ShareStep::path)
+            prompt.keyboard.set_layouts({path_keys(), ui::KeyboardLayout::symbols()});
+        else
+            prompt.keyboard.set_layouts(
+                {ui::KeyboardLayout::letters(), ui::KeyboardLayout::symbols()});
+        prompt.open(feedback, text);
+    }
+
+    void update_share_prompt(const InputFrame &input, app::Feedback &feedback)
+    {
+        const ui::Event event = share_prompt_.handle(input, feedback);
+        if (event == ui::Event::cancelled)
+        {
+            switch (share_step_)
+            {
+            case ShareStep::server:
+                break; // the entry is given up
+            case ShareStep::path:
+                open_share_step(ShareStep::server, share_draft_.server, feedback);
+                break;
+            case ShareStep::user:
+                open_share_step(ShareStep::path, share_draft_.path, feedback);
+                break;
+            case ShareStep::password:
+                open_share_step(ShareStep::user, share_draft_.user, feedback);
+                break;
+            }
+            return;
+        }
+        if (event != ui::Event::activated)
+            return;
+        const std::string typed = share_prompt_.text();
+        switch (share_step_)
+        {
+        case ShareStep::server:
+        {
+            std::string rest;
+            const std::string server = media::clean_share_server(typed, &rest);
+            if (server.empty())
+            {
+                notify(feedback, tr(Text::share_invalid_server), audio::Cue::error);
+                open_share_step(ShareStep::server, typed, feedback);
+                return;
+            }
+            share_draft_.server = server;
+            // "\\nas\Media\Movies" typed whole: the path is filled in for the next step.
+            if (!rest.empty())
+                share_draft_.path = rest;
+            open_share_step(ShareStep::path, share_draft_.path, feedback);
+            return;
+        }
+        case ShareStep::path:
+        {
+            const std::string path = media::clean_share_path(typed);
+            if (path.empty())
+            {
+                notify(feedback, tr(Text::share_invalid_path), audio::Cue::error);
+                open_share_step(ShareStep::path, typed, feedback);
+                return;
+            }
+            share_draft_.path = path;
+            open_share_step(ShareStep::user, share_draft_.user, feedback);
+            return;
+        }
+        case ShareStep::user:
+            if (!media::clean_share_user(typed, &share_draft_.user))
+            {
+                open_share_step(ShareStep::user, std::string(), feedback);
+                return;
+            }
+            open_share_step(ShareStep::password, share_draft_.password, feedback);
+            return;
+        case ShareStep::password:
+            // The prompt trims blanks at the end, as a password could not show them anyway.
+            if (!media::clean_share_password(typed, &share_draft_.password))
+            {
+                open_share_step(ShareStep::password, std::string(), feedback);
+                return;
+            }
+            connect_share(feedback);
+            return;
+        }
+    }
+
+    // Lists the share before it joins the list: a wrong password or a folder that is not there
+    // is said now, while the viewer can still change what they typed.
+    void connect_share(app::Feedback &feedback)
+    {
+        const std::vector<media::NetworkShare> &shares = svc_->network_shares;
+        if (std::any_of(shares.begin(), shares.end(), [&](const media::NetworkShare &known)
+                        { return media::same_share(known, share_draft_); }))
+        {
+            notify(feedback, tr(Text::share_known), audio::Cue::error);
+            return;
+        }
+        svc_->share_checked = false;
+        svc_->check_share(share_draft_);
+        share_dialog_kind_ = ShareDialog::connecting;
+        ui::DialogContent content;
+        content.icon = ui::StatusKind::info;
+        content.title = tr(Text::share_connecting_title);
+        content.body = i18n::format(Text::share_connecting_body, share_draft_.server);
+        content.buttons = {{tr(Text::folder_cancel)}};
+        content.default_button = 0;
+        share_dialog_.open(content, feedback);
+    }
+
+    // The answer to connect_share: the share joins the list, or the dialog says why it cannot.
+    // An answer after the viewer cancelled is dropped.
+    void share_answered(app::Feedback &feedback)
+    {
+        if (share_dialog_kind_ != ShareDialog::connecting || !share_dialog_.is_open())
+            return;
+        const media::ShareListing &listing = svc_->share_check;
+        if (!listing.ok())
+        {
+            share_dialog_kind_ = ShareDialog::failed;
+            ui::DialogContent content;
+            content.icon = ui::StatusKind::danger;
+            content.title = tr(Text::share_failed_title);
+            content.body = media::share_error_text(share_draft_, listing);
+            content.buttons = {{tr(Text::folder_cancel)},
+                               {tr(Text::share_edit), ui::ButtonKind::primary}};
+            content.default_button = 1;
+            share_dialog_.set_content(content);
+            share_dialog_.set_focus(1);
+            feedback.play(audio::Cue::error);
+            return;
+        }
+        share_dialog_kind_ = ShareDialog::none;
+        share_dialog_.close(feedback);
+        svc_->network_shares.push_back(share_draft_);
+        shares_changed();
+        settings_form_.focus_row(kRowShareFirst + static_cast<int>(svc_->network_shares.size()) - 1,
+                                 true);
+        notify(feedback,
+               i18n::format(Text::share_added, std::to_string(listing.scan.videos.size())),
+               audio::Cue::notify);
+    }
+
+    void update_share_dialog(const InputFrame &input, app::Feedback &feedback)
+    {
+        const ShareDialog kind = share_dialog_kind_;
+        const ui::Event event = share_dialog_.handle(input, feedback);
+        if (event != ui::Event::activated && event != ui::Event::cancelled)
+            return;
+        share_dialog_kind_ = ShareDialog::none;
+        if (event != ui::Event::activated || share_dialog_.choice() != 1)
+            return;
+        if (kind == ShareDialog::failed)
+            open_share_step(ShareStep::server, share_draft_.server, feedback);
+        else if (kind == ShareDialog::remove)
+            remove_share(feedback);
+    }
+
+    void ask_remove_share(std::size_t index, app::Feedback &feedback)
+    {
+        share_removing_ = index;
+        share_dialog_kind_ = ShareDialog::remove;
+        ui::DialogContent content;
+        content.icon = ui::StatusKind::question;
+        content.title = tr(Text::share_remove_title);
+        content.body =
+            i18n::format(Text::folder_remove_body, share_label(svc_->network_shares[index]));
+        content.buttons = {{tr(Text::folder_cancel)},
+                           {tr(Text::folder_remove_do), ui::ButtonKind::primary}};
+        content.default_button = 0;
+        share_dialog_.open(content, feedback);
+    }
+
+    void remove_share(app::Feedback &feedback)
+    {
+        std::vector<media::NetworkShare> &shares = svc_->network_shares;
+        if (share_removing_ >= shares.size())
+            return;
+        shares.erase(shares.begin() + static_cast<std::ptrdiff_t>(share_removing_));
+        shares_changed();
+        settings_form_.focus_row(share_removing_ < shares.size()
+                                     ? kRowShareFirst + static_cast<int>(share_removing_)
+                                     : kRowAddShare,
+                                 true);
+        notify(feedback, tr(Text::share_removed), audio::Cue::notify);
+    }
+
+    void shares_changed()
+    {
+        if (svc_->network_shares_changed)
+            svc_->network_shares_changed();
+        build_settings_form();
+    }
+
     // The texts are looked up as they are drawn, but some were put into components and shelves
     // when those were built: build them again in the new language, and stay on the same row.
     void change_language()
@@ -1458,6 +1818,15 @@ class Mediathek final : public app::Concept
     void apply_setting(int row)
     {
         Settings &settings = context_.settings;
+        if (is_share_row(row))
+        {
+            // Saved and listed again at once; the form keeps its rows and its focus.
+            svc_->network_shares[static_cast<std::size_t>(row - kRowShareFirst)].content =
+                static_cast<media::FolderContent>(settings_form_.choice_index(row));
+            if (svc_->network_shares_changed)
+                svc_->network_shares_changed();
+            return;
+        }
         if (is_folder_row(row))
         {
             // Saved and scanned again at once; the form keeps its rows and its focus.
@@ -2586,6 +2955,8 @@ class Mediathek final : public app::Concept
         reload_dialog_.update(dt);
         folder_dialog_.update(dt);
         folder_prompt_.update(dt);
+        share_dialog_.update(dt);
+        share_prompt_.update(dt);
 
         // The billboard is open on the first shelf, or on every one when it is pinned.
         hero_.target =
@@ -2816,6 +3187,16 @@ class Mediathek final : public app::Concept
         {
             ui::Canvas canvas{frame.overlay, context_.fonts, 0, clock_};
             folder_prompt_.draw(canvas);
+        }
+        if (share_dialog_.visible())
+        {
+            ui::Canvas canvas{frame.overlay, context_.fonts, 0, clock_};
+            share_dialog_.draw(canvas);
+        }
+        if (share_prompt_.visible())
+        {
+            ui::Canvas canvas{frame.overlay, context_.fonts, 0, clock_};
+            share_prompt_.draw(canvas);
         }
     }
 
@@ -3945,10 +4326,13 @@ class Mediathek final : public app::Concept
         }
         else if (tab_ == Tab::settings)
         {
-            // Confirm on a folder's row removes it; left and right change what it holds.
-            const Text cross = !settings_in_form_                         ? Text::hint_open
-                               : is_folder_row(settings_form_.focus_id()) ? Text::folder_remove_do
-                                                                          : Text::hint_change;
+            // Confirm on a folder's or a share's row removes it; left and right change what it
+            // holds.
+            const int focused = settings_form_.focus_id();
+            const Text cross = !settings_in_form_ ? Text::hint_open
+                               : is_folder_row(focused) || is_share_row(focused)
+                                   ? Text::folder_remove_do
+                                   : Text::hint_change;
             const ui::Hint hints[] = {{ui::Button::cross, tr(cross)},
                                       {ui::Button::circle, tr(Text::hint_back)},
                                       {ui::Button::l1, tr(Text::hint_tab), ui::Button::r1}};
@@ -4302,7 +4686,16 @@ class Mediathek final : public app::Concept
     ui::Dialog reload_dialog_;
     ui::Dialog folder_dialog_;
     ui::InputPrompt folder_prompt_;
-    std::size_t folder_removing_ = 0; // the folder the open folder_dialog_ asks about
+    // Adding a network share: four steps on one prompt (server, share and folder, user,
+    // password), then a dialog while the app connects, which shows the error if it fails.
+    ui::InputPrompt share_prompt_;
+    ui::Dialog share_dialog_;
+    ShareStep share_step_ = ShareStep::server;
+    media::NetworkShare share_draft_;
+    ShareDialog share_dialog_kind_ = ShareDialog::none;
+    std::size_t share_removing_ = 0;                // the share the open remove dialog asks about
+    std::vector<std::string> shown_share_problems_; // what the Library page was built with
+    std::size_t folder_removing_ = 0;               // the folder the open folder_dialog_ asks about
     int grid_focus_ = 0;
     ui::Scroller grid_scroll_;
 

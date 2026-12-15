@@ -15,6 +15,7 @@
 #include <netdb.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <sys/types.h>
@@ -151,6 +152,30 @@ struct hostent *gethostbyname(const char *name)
 {
     (void)name;
     return NULL;
+}
+/* libsmb2 (network shares) asks for TCP's number before it sets TCP_NODELAY. The numbers are
+ * fixed by the IANA, so the two it can ask for are answered from here. */
+struct protoent *getprotobyname(const char *name)
+{
+    static char tcp_name[] = "tcp";
+    static char udp_name[] = "udp";
+    static char *no_aliases[] = {NULL};
+    static struct protoent tcp = {tcp_name, no_aliases, 6};
+    static struct protoent udp = {udp_name, no_aliases, 17};
+    if (name != NULL && strcmp(name, "tcp") == 0)
+        return &tcp;
+    if (name != NULL && strcmp(name, "udp") == 0)
+        return &udp;
+    return NULL;
+}
+/* libsmb2 asks for the login name only when it is given no user, and the app always gives one
+ * ("guest" at least). Defined here so the app does not import it from a module that may not
+ * have it: one unresolvable import and the app does not start. */
+int getlogin_r(char *name, int size) /* FreeBSD gives the size as an int */
+{
+    (void)name;
+    (void)size;
+    return ENOENT;
 }
 
 /* Random bytes for TLS keys: the kernel's generator (sysctl kern.arandom), else

@@ -23,7 +23,7 @@ override APP_STATIC_ARCHIVES := $(strip .deps/ps5-opengl/libps5opengl-group.a $(
 override APP_IMPORT_STUBS := $(strip $(OPENGL_SDK)/lib/libSceAgc.so \
 	$(OPENGL_SDK)/lib/libSceAgcDriver.so $(APP_IMPORT_STUBS))
 # FFmpeg decodes the movies (software, on the console's CPU).
-PACBREW_PACKAGES ?= libavformat libavcodec libavutil libswscale libswresample
+PACBREW_PACKAGES ?= libavformat libavcodec libavutil libswscale libswresample libsmb2
 PACBREW_INCLUDE_PATHS ?=
 PACBREW_STATIC_ARCHIVES ?=
 PS5_HOST ?=

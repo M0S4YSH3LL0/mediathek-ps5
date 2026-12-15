@@ -1784,4 +1784,129 @@ TEST_F(MediathekTest, AFilmAsksNothing)
     EXPECT_EQ(skip_calls(), 0u);
 }
 
+// ---- network shares (Settings > Library)
+
+class MediathekShareTest : public MediathekTest
+{
+  protected:
+    MediathekShareTest()
+    {
+        services_.network_shares_changed = [this] { ++saved_; };
+        services_.check_share = [this](const media::NetworkShare &share)
+        {
+            ++checks_;
+            checked_ = share;
+        };
+    }
+
+    // Settings > Library, on "Add network share", through the four steps: Cross types the key
+    // the keyboard opens on ("g", a name a server and a share may have), Options is Done, and
+    // the user and the password are left empty.
+    void enter_share(app::Concept &design)
+    {
+        open_category(design, kLibrary);
+        send(design, nav(Direction::down), 0.3f);   // past Reload; the read-only row takes no focus
+        send(design, press(Action::confirm), 0.6f); // the server step
+        send(design, press(Action::confirm), 0.2f);
+        send(design, press(Action::menu), 0.6f); // the share and folder step
+        send(design, press(Action::confirm), 0.2f);
+        send(design, press(Action::menu), 0.6f); // the user step
+        send(design, press(Action::menu), 0.6f); // the password step
+        send(design, press(Action::menu), 0.6f); // Connect
+    }
+
+    void answer(media::ShareError error, std::size_t videos)
+    {
+        services_.share_check = media::ShareListing{};
+        services_.share_check.error = error;
+        services_.share_check.scan.videos.resize(videos);
+        services_.share_checked = true;
+    }
+
+    int saved_ = 0;
+    int checks_ = 0;
+    media::NetworkShare checked_;
+};
+
+TEST_F(MediathekShareTest, AShareIsCheckedBeforeItJoinsTheList)
+{
+    auto design = make();
+    enter_share(*design);
+    ASSERT_EQ(checks_, 1);
+    EXPECT_EQ(checked_.server, "g");
+    EXPECT_EQ(checked_.path, "g");
+    EXPECT_EQ(checked_.user, "");
+    EXPECT_TRUE(services_.network_shares.empty()); // not before the answer
+    expect_drawable(*design);
+
+    answer(media::ShareError::none, 14);
+    send(*design, idle(), 0.6f);
+    ASSERT_EQ(services_.network_shares.size(), 1u);
+    EXPECT_EQ(services_.network_shares[0].server, "g");
+    EXPECT_EQ(saved_, 1);
+    expect_drawable(*design);
+
+    // Its row offers to remove it: Cross, then Remove.
+    send(*design, press(Action::confirm), 0.6f);
+    send(*design, nav(Direction::right), 0.3f);
+    send(*design, press(Action::confirm), 0.6f);
+    EXPECT_TRUE(services_.network_shares.empty());
+    EXPECT_EQ(saved_, 2);
+}
+
+TEST_F(MediathekShareTest, AShareThatFailsSaysWhyAndCanBeEdited)
+{
+    auto design = make();
+    enter_share(*design);
+    answer(media::ShareError::denied, 0);
+    send(*design, idle(), 0.6f);
+    EXPECT_TRUE(services_.network_shares.empty());
+    EXPECT_EQ(saved_, 0);
+    expect_drawable(*design);
+
+    // Edit (the default) goes back to the server step with what was typed; Done walks the
+    // steps again with it, and Connect asks once more.
+    send(*design, press(Action::confirm), 0.6f);
+    send(*design, press(Action::menu), 0.6f);
+    send(*design, press(Action::menu), 0.6f);
+    send(*design, press(Action::menu), 0.6f);
+    send(*design, press(Action::menu), 0.6f);
+    EXPECT_EQ(checks_, 2);
+    EXPECT_EQ(checked_.server, "g");
+    EXPECT_EQ(checked_.path, "g");
+}
+
+TEST_F(MediathekShareTest, AnAnswerAfterCancelIsDropped)
+{
+    auto design = make();
+    enter_share(*design);
+    send(*design, press(Action::back), 0.6f); // Cancel the connecting dialog
+    answer(media::ShareError::none, 3);
+    send(*design, idle(), 0.6f);
+    EXPECT_TRUE(services_.network_shares.empty());
+    EXPECT_EQ(saved_, 0);
+}
+
+TEST_F(MediathekShareTest, TheSameShareIsNotAddedTwice)
+{
+    media::NetworkShare known;
+    known.server = "G";
+    known.path = "G";
+    services_.network_shares = {known};
+    services_.share_problems = {std::string()};
+    auto design = make();
+    open_category(*design, kLibrary);
+    send(*design, nav(Direction::down), 0.3f); // the share's row
+    send(*design, nav(Direction::down), 0.3f); // Add network share
+    send(*design, press(Action::confirm), 0.6f);
+    send(*design, press(Action::confirm), 0.2f);
+    send(*design, press(Action::menu), 0.6f);
+    send(*design, press(Action::confirm), 0.2f);
+    send(*design, press(Action::menu), 0.6f);
+    send(*design, press(Action::menu), 0.6f);
+    send(*design, press(Action::menu), 0.6f);
+    EXPECT_EQ(checks_, 0);
+    EXPECT_TRUE(played(audio::Cue::error));
+}
+
 } // namespace

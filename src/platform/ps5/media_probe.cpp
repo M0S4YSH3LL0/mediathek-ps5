@@ -5,10 +5,7 @@
 #include "platform/ps5/media_probe.hpp"
 
 #include "platform/ps5/av_names.hpp"
-
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "platform/ps5/media_file.hpp"
 
 #include <cctype>
 #include <cerrno>
@@ -32,24 +29,20 @@ namespace
 // the film that may be playing at the same time keeps its memory.
 constexpr int kProbeBuffer = 256 * 1024;
 
-int read_fd(void *opaque, std::uint8_t *buffer, int size)
+int read_media(void *opaque, std::uint8_t *buffer, int size)
 {
-    const ssize_t got = ::read(*static_cast<int *>(opaque), buffer, static_cast<std::size_t>(size));
+    const int got = static_cast<MediaFile *>(opaque)->read(buffer, size);
     if (got < 0)
-        return AVERROR(errno);
-    return got == 0 ? AVERROR_EOF : static_cast<int>(got);
+        return AVERROR(-got);
+    return got == 0 ? AVERROR_EOF : got;
 }
 
-std::int64_t seek_fd(void *opaque, std::int64_t offset, int whence)
+std::int64_t seek_media(void *opaque, std::int64_t offset, int whence)
 {
-    const int fd = *static_cast<int *>(opaque);
+    auto *file = static_cast<MediaFile *>(opaque);
     if ((whence & AVSEEK_SIZE) != 0)
-    {
-        struct stat info = {};
-        return ::fstat(fd, &info) == 0 ? static_cast<std::int64_t>(info.st_size) : -1;
-    }
-    const off_t at = ::lseek(fd, static_cast<off_t>(offset), whence & ~AVSEEK_FORCE);
-    return at < 0 ? -1 : static_cast<std::int64_t>(at);
+        return file->size();
+    return file->seek(offset, whence & ~AVSEEK_FORCE);
 }
 
 std::string container_of(const std::string &path)
@@ -76,13 +69,13 @@ std::string audio_format_of(const AVCodecParameters *parameters)
 
 bool probe(const std::string &path, media::MediaInfo *out)
 {
-    const int fd = ::open(path.c_str(), O_RDONLY);
-    if (fd < 0)
+    // A film on a network share is read over a connection of its own, as the player's is.
+    MediaFile file;
+    if (file.open(path) < 0)
         return false;
-    int descriptor = fd; // the callbacks read it through this
     auto *buffer = static_cast<std::uint8_t *>(av_malloc(kProbeBuffer));
-    AVIOContext *io = buffer != nullptr ? avio_alloc_context(buffer, kProbeBuffer, 0, &descriptor,
-                                                             &read_fd, nullptr, &seek_fd)
+    AVIOContext *io = buffer != nullptr ? avio_alloc_context(buffer, kProbeBuffer, 0, &file,
+                                                             &read_media, nullptr, &seek_media)
                                         : nullptr;
     AVFormatContext *format = io != nullptr ? avformat_alloc_context() : nullptr;
     const auto release = [&]()
@@ -98,7 +91,7 @@ bool probe(const std::string &path, media::MediaInfo *out)
         {
             av_free(buffer);
         }
-        ::close(fd);
+        file.close();
     };
     if (format == nullptr)
     {

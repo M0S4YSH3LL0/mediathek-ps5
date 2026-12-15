@@ -412,6 +412,29 @@ int main(int argc, char **argv)
     services.scan_folders = {{"/mnt/usb1/Films", hui::media::FolderContent::automatic},
                              {"Documentaries", hui::media::FolderContent::series}};
     services.scan_folders_changed = [] {};
+    // A network share as the viewer might have added one (invented), and an answer for adding
+    // another: the preview has no network, so every share answers with a few films, except
+    // one at 192.168.1.99, which does not answer at all (to picture the error).
+    {
+        hui::media::NetworkShare share;
+        share.server = "192.168.1.20";
+        share.path = "Media/Movies";
+        share.user = "family";
+        services.network_shares = {share};
+        services.share_problems = {std::string()};
+    }
+    services.network_shares_changed = [&services]
+    { services.share_problems.assign(services.network_shares.size(), std::string()); };
+    services.check_share = [&services](const hui::media::NetworkShare &share)
+    {
+        hui::media::ShareListing listing;
+        if (share.server == "192.168.1.99")
+            listing.error = hui::media::ShareError::unreachable;
+        else
+            listing.scan.videos.resize(14);
+        services.share_check = listing;
+        services.share_checked = true;
+    };
     {
         const char *movies = std::getenv("HUI_MOVIES");
         const std::string folder = movies != nullptr ? movies : "build/sample-movies/movies";

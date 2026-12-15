@@ -27,10 +27,12 @@
 #include "media/cover_service.hpp"
 #include "media/hdr_output.hpp"
 #include "media/library.hpp"
+#include "media/network_share.hpp"
 #include "media/poster_cache.hpp"
 #include "media/progress.hpp"
 #include "media/scan_folders.hpp"
 #include "media/services.hpp"
+#include "media/share_service.hpp"
 #include "media/skip_service.hpp"
 #include "media/tmdb.hpp"
 #include "platform/ps5/audio_out.hpp"
@@ -43,6 +45,7 @@
 #include "platform/ps5/media_probe.hpp"
 #include "platform/ps5/pad.hpp"
 #include "platform/ps5/scanner.hpp"
+#include "platform/ps5/smb.hpp"
 #include "platform/ps5/system.hpp"
 #include "ui/fonts.hpp"
 
@@ -85,6 +88,11 @@ constexpr const char *kSkipDir = "/download0/hui/skip";
 constexpr const char *kScanFoldersPath = "/download0/hui/scan-folders.txt";
 // When each film and episode was first found, one "id seconds" a line: Recently Added.
 constexpr const char *kAddedPath = "/download0/hui/added.txt";
+// The network shares the viewer added (Settings > Library), the last listing of them, so their
+// films are there at once at the next start, and the copies of their posters and subtitles.
+constexpr const char *kNetworkSharesPath = "/download0/hui/network-shares.txt";
+constexpr const char *kNetworkIndexPath = "/download0/hui/network-index.txt";
+constexpr const char *kNetworkCopies = "/download0/hui/net";
 // New pictures reach the screen at most this often: each one rebuilds the shelves.
 constexpr double kCoverApplySeconds = 1.5;
 // Saved at most this often while something changes; the player also marks its
@@ -407,10 +415,17 @@ int main()
         if (save::read_file(kAddedPath, &text, 16u << 20) && !added.decode(text))
             sys::log("[HUI] added unreadable, starting from the files' times");
     }
-    const auto adopt = [&](const media::ScanResult &scan)
+    // The library is made of two scans: the drives' (the helper's, or a direct walk) and the
+    // network shares' (listed by the app itself, on ShareService's thread). Each replaces its
+    // half when it is done, and the library is made again from both.
+    media::ScanResult local_scan;
+    media::ScanResult network_scan;
+    const auto adopt = [&]()
     {
-        services.library =
-            media::Library::from_scan(scan, media::root_contents(services.scan_folders));
+        const media::ScanResult scan = media::merge_scans(local_scan, network_scan);
+        media::RootContents contents = media::root_contents(services.scan_folders);
+        contents.merge(media::share_contents(services.network_shares));
+        services.library = media::Library::from_scan(scan, contents);
         if (added.apply(&services.library, services.clock()))
         {
             const std::string failure = save::write_atomic(kAddedPath, added.encode());
@@ -433,22 +448,50 @@ int main()
             services.scan_folders = media::parse_scan_folders(text);
         sys::log("[HUI] scan folders=%zu", services.scan_folders.size());
     }
-    bool scan_again = false; // the folders changed while a scan was running
+    {
+        std::string text;
+        if (save::read_file(kNetworkSharesPath, &text, 64u << 10))
+            services.network_shares = media::parse_network_shares(text);
+        services.share_problems.assign(services.network_shares.size(), std::string());
+        ps5::set_network_shares(services.network_shares);
+        sys::log("[HUI] network shares=%zu", services.network_shares.size());
+    }
+    media::ShareService shares([](const media::NetworkShare &share)
+                               { return ps5::list_share(share, kNetworkCopies); });
+    bool helper_running = false;
+    bool scan_again = false; // the folders changed while the helper was running
+    // Lists the shares again; false when there are none (their half of the library is empty).
+    const auto scan_network = [&]()
+    {
+        if (services.network_shares.empty())
+        {
+            network_scan = media::ScanResult{};
+            return false;
+        }
+        shares.scan(services.network_shares);
+        return true;
+    };
     const auto scan = [&]()
     {
+        const bool network = scan_network();
         const media::ScanResult direct =
             media::walk_folders(media::scan_roots(services.scan_folders));
         if (!direct.videos.empty())
         {
-            adopt(direct);
-            services.scanning = false;
+            local_scan = direct;
+            helper_running = false;
             services.scan_note.clear();
-            return;
         }
-        services.scanning = scanner.start(media::scan_folder_roots(services.scan_folders));
-        services.scan_note = scanner.note();
-        sys::log("[HUI] scan helper started=%d %s", services.scanning ? 1 : 0,
-                 scanner.note().c_str());
+        else
+        {
+            helper_running = scanner.start(media::scan_folder_roots(services.scan_folders));
+            services.scan_note = scanner.note();
+            sys::log("[HUI] scan helper started=%d %s", helper_running ? 1 : 0,
+                     scanner.note().c_str());
+        }
+        services.scanning = helper_running || network;
+        if (!helper_running && !network)
+            adopt(); // nothing more is coming: what was found is the library now
     };
     services.rescan = scan;
     services.scan_folders_changed = [&]()
@@ -458,15 +501,42 @@ int main()
         sys::log("[HUI] scan folders=%zu saved %s", services.scan_folders.size(),
                  failure.empty() ? "ok" : failure.c_str());
         // Two helpers at once would write the same index file: wait for the one running.
-        if (services.scanning)
+        if (helper_running)
             scan_again = true;
         else
             scan();
     };
+    // Only the shares are listed again: the drives have not changed.
+    services.network_shares_changed = [&]()
+    {
+        // The password is in the file: it is the app's own storage, which nothing else reads.
+        const std::string failure = save::write_atomic(
+            kNetworkSharesPath, media::format_network_shares(services.network_shares));
+        sys::log("[HUI] network shares=%zu saved %s", services.network_shares.size(),
+                 failure.empty() ? "ok" : failure.c_str());
+        ps5::set_network_shares(services.network_shares);
+        services.share_problems.assign(services.network_shares.size(), std::string());
+        if (scan_network())
+        {
+            services.scanning = true;
+        }
+        else
+        {
+            std::remove(kNetworkIndexPath);
+            adopt();
+        }
+    };
+    services.check_share = [&](const media::NetworkShare &share) { shares.check(share); };
     {
         media::ScanResult cached;
         if (ps5::Scanner::load_cached(&cached))
-            adopt(cached);
+            local_scan = std::move(cached);
+        std::string text;
+        if (save::read_file(kNetworkIndexPath, &text, 64u << 20) &&
+            media::parse_index(text, &cached))
+            network_scan = media::under_shares(cached, services.network_shares);
+        if (!local_scan.videos.empty() || !network_scan.videos.empty())
+            adopt();
     }
     scan();
 
@@ -562,29 +632,65 @@ int main()
         if (tour)
             input = tour->step(dt);
 
-        if (services.scanning)
+        if (helper_running)
         {
             media::ScanResult found;
             const ps5::Scanner::Status status = scanner.poll(dt, &found);
             if (status == ps5::Scanner::Status::done)
             {
-                adopt(found);
-                services.scan_found = static_cast<int>(services.library.size());
-                services.scanning = false;
+                helper_running = false;
+                local_scan = std::move(found);
+                adopt();
+                if (!shares.scanning())
+                    services.scan_found = static_cast<int>(services.library.size());
                 services.scan_note.clear();
             }
             else if (status == ps5::Scanner::Status::failed)
             {
-                services.scanning = false;
+                helper_running = false;
                 services.scan_note = scanner.note();
                 sys::log("[HUI] scan failed: %s", scanner.note().c_str());
             }
-            if (!services.scanning && scan_again)
+            if (!helper_running && scan_again)
             {
                 scan_again = false;
                 scan();
             }
         }
+        {
+            media::ShareListing checked;
+            if (shares.take_check(&checked))
+            {
+                services.share_check = std::move(checked);
+                services.share_checked = true;
+            }
+            std::vector<media::ShareListing> listings;
+            if (shares.take_scan(&listings) && listings.size() == services.network_shares.size())
+            {
+                network_scan = media::ScanResult{};
+                services.share_note.clear();
+                for (std::size_t i = 0; i < listings.size(); ++i)
+                {
+                    const media::NetworkShare &share = services.network_shares[i];
+                    services.share_problems[i] = media::share_error_text(share, listings[i]);
+                    // A share that did not answer is left out: its films could not be played.
+                    if (listings[i].ok())
+                        network_scan =
+                            media::merge_scans(std::move(network_scan), listings[i].scan);
+                    else if (services.share_note.empty())
+                        services.share_note =
+                            i18n::format(i18n::Text::share_scan_failed, share.server);
+                }
+                const std::string failure =
+                    save::write_atomic(kNetworkIndexPath, media::format_index(network_scan));
+                if (!failure.empty())
+                    sys::log("[HUI] network index not saved: %s", failure.c_str());
+                adopt();
+                if (!helper_running)
+                    services.scan_found = static_cast<int>(services.library.size());
+            }
+        }
+        services.scanning = helper_running || shares.scanning();
         posters.poll();
         cover_wait += static_cast<double>(dt);
         if (cover_wait >= kCoverApplySeconds)

@@ -7,6 +7,7 @@
 #include "core/i18n.hpp"
 #include "media/info_service.hpp"
 #include "media/library.hpp"
+#include "media/network_share.hpp"
 #include "media/player.hpp"
 #include "media/poster_cache.hpp"
 #include "media/progress.hpp"
@@ -62,6 +63,24 @@ struct Services
     // Keeps `scan_folders` after the screen changed them and scans again (after the scan
     // that is running, if one is). Null where they cannot be kept.
     std::function<void()> scan_folders_changed;
+    // Folders on a NAS or a computer, reached over SMB (Settings > Library).
+    std::vector<NetworkShare> network_shares;
+    // Keeps `network_shares` after the screen changed them and lists them again. Null where
+    // they cannot be kept.
+    std::function<void()> network_shares_changed;
+    // Lists a share before the viewer adds it; the answer arrives in `share_check`. Null where
+    // there is no network.
+    std::function<void(const NetworkShare &share)> check_share;
+    // Set by the platform when the answer to check_share is in; the screen reads it and
+    // clears the flag.
+    bool share_checked = false;
+    ShareListing share_check;
+    // Why each share's last listing failed, by its place in `network_shares`; "" when it did
+    // not, or when it has not been listed yet.
+    std::vector<std::string> share_problems;
+    // Set by the platform when a share did not answer in a scan: the screen says it once and
+    // clears it.
+    std::string share_note;
     // Fetches this movie's cover and wallpaper again. Null without a cover service.
     // Returns "" once started, else a sentence for the screen about why not.
     std::function<std::string(const std::string &id)> refetch_cover;

@@ -142,6 +142,9 @@ OpenSSL (Apache-2.0), libiconv (LGPL-2.1-or-later), liblzma/xz (public domain),
 bzip2 (BSD-style) and zlib (zlib licence). Their sources are available from the
 upstream projects and from the PacBrew recipes in
 [ps5-payload-dev/pacbrew-repo](https://github.com/ps5-payload-dev/pacbrew-repo).
+Network shares are reached with [libsmb2](https://github.com/sahlberg/libsmb2) 6.1.0,
+Copyright (C) 2016 by Ronnie Sahlberg, LGPL-2.1-or-later, linked statically from the same
+PacBrew release; its source is available from the upstream project and the PacBrew recipe.
 AV1 films are decoded by [dav1d](https://code.videolan.org/videolan/dav1d) 1.5.4,
 Copyright (C) 2018-2025 VideoLAN and dav1d authors, BSD-2-Clause (below); its static library
 is linked into the app, and the build puts its licence into the app folder as

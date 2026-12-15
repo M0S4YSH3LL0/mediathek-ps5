@@ -7,6 +7,7 @@
 #include "core/i18n.hpp"
 #include "core/save_file.hpp"
 #include "media/mediainfo.hpp"
+#include "media/network_share.hpp"
 #include "media/title.hpp"
 
 #include <algorithm>
@@ -265,6 +266,8 @@ std::string drive_label(std::string_view path)
         return i18n::format(i18n::Text::drive_extended, std::to_string(ext + 1));
     if (path.substr(0, 6) == "/data/")
         return i18n::tr(i18n::Text::drive_internal);
+    if (path.substr(0, kSmbScheme.size()) == kSmbScheme)
+        return i18n::tr(i18n::Text::drive_network);
     return i18n::tr(i18n::Text::drive_library);
 }
 
