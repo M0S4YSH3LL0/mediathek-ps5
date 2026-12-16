@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Leaving the player with Circle makes the same soft, short click as the tabs, a little lower,
+  instead of the second-long swell.
+
 ## 1.2.0 (01.000.120)
 
 - New: **network shares.** Films and series on a NAS or a computer play straight from it over

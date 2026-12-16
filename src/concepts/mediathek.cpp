@@ -2555,7 +2555,9 @@ class Mediathek final : public app::Concept
             svc_->player->close();
         screen_ = Screen::browse;
         ++svc_->revision; // the shelves may need a Continue Watching entry
-        feedback.play(audio::Cue::resume);
+        // The tick, pitched down, as the tabs click: the second-long resume swell was too much
+        // for stepping out of a film.
+        feedback.play(audio::Cue::tick, 0.88f);
     }
 
     void update_player(const InputFrame &input, float dt, app::Feedback &feedback)

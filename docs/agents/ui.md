@@ -15,7 +15,7 @@ makes it a fade. The tour's first picture (`01-mediathek.png`, at 1.6 s) is the 
 `intro-hand-over` the word on its way up. Under the word stands a slogan (`kSlogans`, the
 `slogan_*` texts, no quotation marks) picked by `Services::intro_seed`: the time at start on the
 console, 0 in the preview; `HUI_INTRO_SLOGAN=<n>` photographs another. A test checks each fits in
-both languages. The version and `kAuthor` stand small at the foot. Moving between Home's shelves and L1/R1 between tabs
+both languages. The version and `kAuthor` stand small at the foot. Moving between Home's shelves, L1/R1 between tabs and Back out of the player
 play `tick`: the paper set's `tick_*.wav` copied into `assets/audio/sfx/glass` (the design plays
 from one set), a short soft click in place of the swelling `tab`.
 

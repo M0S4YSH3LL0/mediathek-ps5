@@ -752,6 +752,8 @@ TEST_F(MediathekTest, PlayingAMovieAndLeavingItKeepsAResumePoint)
     send(*design, idle(), 30.0f); // past the minimum resume position
     send(*design, press(Action::back), 0.5f);
     EXPECT_NE(player_->state(), media::PlayerState::playing);
+    EXPECT_TRUE(played(audio::Cue::tick));    // a soft click back to the shelves,
+    EXPECT_FALSE(played(audio::Cue::resume)); // not the long swell of resuming
 
     int resumable = 0;
     for (const media::Movie &m : services_.library.movies())
