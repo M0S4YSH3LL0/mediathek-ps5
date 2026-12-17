@@ -49,7 +49,14 @@ the default one. Evidence to ask for: `[HUI] heap` (`of=` shows whether the bigg
 `[HUI] hw decoder`, and `(hardware)` with the times in `[HUI] playing/stall`.
 
 **Playback.** The fallback, and every codec but H.264 and HEVC: software decode on up to 4 frame threads, an audio-clock-driven
-`StreamRing`, a 4 MB AVIO read buffer. Pausing and resuming re-seeks. 4K on this path is not
+`StreamRing`, a 4 MB AVIO read buffer. Pausing and resuming re-seeks.
+The demuxer stops when a queue is full: the picture's at `kMaxPackets` or its bytes, the sound's
+by memory only (`media::audio_queue_full`: payload plus `kPacketOverhead` per packet against
+`audio_limit_`). A packet count is a different length of time per codec: 600 were 19 s of AC-3 and
+half a second of TrueHD (1200 packets a second in an MKV), and as the sound holds its packets
+until the first picture (`wait_for_first_picture`), the picture's decoder ran dry before its first
+picture and the film never started. That wait happens once per start or seek; a wait that runs
+out (15 s) lets the sound start. 4K on this path is not
 expected to be smooth. HDR (PQ, HLG) leaves swscale out: `show_planes` copies FFmpeg's three planes
 (`yuv420p`, `yuv420p10le`) into the hardware decoder's layout (`media::copy_planes` interleaves U and
 V) and the same `gfx::VideoConverter` tone-maps it; SDR stays on swscale to RGBA, and so does HDR in

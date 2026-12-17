@@ -7,6 +7,7 @@
 #include "audio/mixer.hpp"
 #include "audio/surround.hpp"
 #include "core/i18n.hpp"
+#include "media/audio_queue.hpp"
 #include "media/decode_budget.hpp"
 #include "media/decode_pace.hpp"
 #include "media/embedded_subtitles.hpp"
@@ -73,7 +74,7 @@ constexpr std::size_t kMaxPictures = 4;
 // pictures (about 50 MB), the decoder's frames (about 60 MB) and the rest of
 // the app (30 MB) the old 128 MiB had nothing to spare for a busy film.
 constexpr std::size_t kMiB = 1u << 20;
-constexpr std::size_t kMaxPackets = 600;
+constexpr std::size_t kMaxPackets = 600; // the picture's; the sound's go by memory
 // FFmpeg's own file reads are 32 KB. On a USB drive behind the sandbox that is
 // a system call per 32 KB and a drive that never gets to stream; a few MB at
 // a time keeps it busy. The packet queues above are not raised with it: with
@@ -857,8 +858,10 @@ class Session
 
     bool queues_full_locked() const
     {
-        return video_bytes_ > video_limit_ || audio_bytes_ > audio_limit_ ||
-               video_queue_.size() > kMaxPackets || audio_queue_.size() > kMaxPackets;
+        // The sound by its memory alone: a packet count stopped the demuxer after half a
+        // second of TrueHD, before the picture's first decode (see audio_queue.hpp).
+        return video_bytes_ > video_limit_ || video_queue_.size() > kMaxPackets ||
+               media::audio_queue_full(audio_queue_.size(), audio_bytes_, audio_limit_);
     }
 
     void clear_queues_locked()
@@ -1990,6 +1993,7 @@ class Session
         std::vector<float> placed; // in the ring's channels and order
         int channels = 2;
         int decoder_serial = -1;
+        int waited_serial = -1; // the start or seek the sound has waited for a picture
         int open_stream = -1;
         double next_pts = 0.0;
         for (;;)
@@ -2062,8 +2066,15 @@ class Session
                 av_frame_unref(frame);
                 if (samples <= 0)
                     continue;
-                if (!wait_for_first_picture(decoder_serial))
-                    break;
+                // Once per start or seek: a wait that ran out lets the sound start. Waiting
+                // again for every frame held a film whose picture never came at one TrueHD
+                // frame (1/1200 s) per 15 s.
+                if (waited_serial != decoder_serial)
+                {
+                    if (!wait_for_first_picture(decoder_serial))
+                        break;
+                    waited_serial = decoder_serial;
+                }
                 const float *ready = converted.data();
                 if (ring_->channels() == audio::kSurroundChannels)
                 {

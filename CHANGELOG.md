@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: a film with **TrueHD** sound (5.1 or 7.1) stayed on the loading spinner.
+  The sound's queue counted packets, and TrueHD's are so small that it was full after half a
+  second, before the first picture.
 - Leaving the player with Circle makes the same soft, short click as the tabs, a little lower,
   instead of the second-long swell.
 
