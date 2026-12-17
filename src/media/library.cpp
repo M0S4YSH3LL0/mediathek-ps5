@@ -418,6 +418,26 @@ Library Library::from_scan(const ScanResult &scan, const RootContents &contents)
         }
         return std::string();
     };
+    // Where a film's collections start: the root, or the first folder below it named like a
+    // movies folder. A share or an extra folder often holds "Movies" and "TVShows" as a drive
+    // does, and "Movies" there is where the films are, not a collection of that name.
+    const auto movies_root_of = [&](const std::string &path, const std::string &root)
+    {
+        if (is_movies_folder(file_name_of(root)))
+            return root;
+        std::string folder = root;
+        const std::string rest = path.substr(root.size() + 1); // the views below point into it
+        std::vector<std::string_view> parts = split(rest, '/');
+        parts.pop_back(); // the file itself
+        for (const std::string_view part : parts)
+        {
+            folder += "/";
+            folder += part;
+            if (is_movies_folder(part))
+                return folder;
+        }
+        return root;
+    };
     // Subtitles sit beside the video or in a "subs" folder next to it. Beside the video they
     // must carry its name; in "subs" a video that is alone in its folder owns everything there
     // ("2_English.srt").
@@ -644,12 +664,13 @@ Library Library::from_scan(const ScanResult &scan, const RootContents &contents)
         // shared: "movies/Space Sagas/Part 1.mkv" and "…/Part 2.mkv".
         if (root != nullptr)
         {
-            const std::string rest = file.path.substr(root->size() + 1);
+            const std::string base = movies_root_of(file.path, *root);
+            const std::string rest = file.path.substr(base.size() + 1);
             const std::size_t slash = rest.find('/');
             if (slash != std::string::npos)
             {
                 movie.collection = rest.substr(0, slash);
-                ++collection_sizes[*root + "/" + movie.collection];
+                ++collection_sizes[base + "/" + movie.collection];
             }
         }
         library.movies_.push_back(std::move(movie));
@@ -661,7 +682,8 @@ Library Library::from_scan(const ScanResult &scan, const RootContents &contents)
         if (movie.collection.empty())
             continue;
         if (const std::string *root = root_of(movie.path);
-            root != nullptr && collection_sizes[*root + "/" + movie.collection] < 2)
+            root != nullptr &&
+            collection_sizes[movies_root_of(movie.path, *root) + "/" + movie.collection] < 2)
             movie.collection.clear();
     }
 
@@ -807,6 +829,12 @@ bool is_series_folder(std::string_view folder_name)
     const std::string key = lower(folder_name);
     return key == "tvshows" || key == "tv shows" || key == "tv-shows" || key == "tv_shows" ||
            key == "series" || key == "serien" || key == "shows";
+}
+
+bool is_movies_folder(std::string_view folder_name)
+{
+    const std::string key = lower(folder_name);
+    return key == "movies" || key == "films" || key == "filme";
 }
 
 void Library::sort()

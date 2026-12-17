@@ -323,6 +323,43 @@ TEST(MovieLibrary, AMediathekMoviesFolderWorksLikeAMoviesFolder)
     EXPECT_EQ(drive_label("/data/mediathek/movies/a.mkv"), "Internal");
 }
 
+// A share or an extra folder often holds the usual folders itself: "Mediathek/Movies" and
+// "Mediathek/TVShows". Its Movies folder is where the films are, as on a drive, not a
+// collection named "Movies"; the collections are the folders below it.
+TEST(MovieLibrary, AMoviesFolderInsideARootIsNotACollection)
+{
+    ScanResult scan;
+    scan.roots = {"smb://nas/media/Mediathek", "/mnt/usb0/Media"};
+    for (const char *path : {"smb://nas/media/Mediathek/Movies/Blue Harbor (2011).mkv",
+                             "smb://nas/media/Mediathek/Movies/Quiet Fields (2015).mkv",
+                             "smb://nas/media/Mediathek/Movies/Space Sagas/Part One (2001).mkv",
+                             "smb://nas/media/Mediathek/Movies/Space Sagas/Part Two (2003).mkv",
+                             "smb://nas/media/Mediathek/TVShows/Night Shift/S01E01.mkv",
+                             "/mnt/usb0/Media/Filme/Paper Moons (2009).mkv",
+                             "/mnt/usb0/Media/Filme/Long Roads (2012).mkv"})
+    {
+        FoundFile file;
+        file.path = path;
+        file.readable = path;
+        scan.videos.push_back(file);
+    }
+    const Library library = Library::from_scan(scan);
+    int films = 0;
+    int in_saga = 0;
+    for (const Movie &movie : library.movies())
+    {
+        if (movie.show)
+            continue;
+        ++films;
+        EXPECT_NE(movie.collection, "Movies") << movie.path;
+        EXPECT_NE(movie.collection, "Filme") << movie.path;
+        if (movie.collection == "Space Sagas")
+            ++in_saga;
+    }
+    EXPECT_EQ(films, 6);
+    EXPECT_EQ(in_saga, 2);
+}
+
 TEST(MovieLibrary, NamesTheDrives)
 {
     EXPECT_EQ(drive_label("/data/movies/a.mkv"), "Internal");

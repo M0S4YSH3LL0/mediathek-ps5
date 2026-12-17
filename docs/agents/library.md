@@ -18,7 +18,9 @@ folder below the root named like one (`is_series_folder`), so `Media/Serien/Show
 under `tvshows`; Movies makes no episodes at all. Two helpers at once would write the same index, so a change during a scan
 waits for it. The log says `[HUI] scan extra roots=N embedded`; `NOT embedded` means an old helper.
 A film's collection is named from the deepest root it is under, as an extra folder may hold a
-`movies` folder.
+`movies` folder; below a root not named like one, from the first folder that is
+(`is_movies_folder`: movies, films, filme), so a share or extra folder holding `Movies` and
+`TVShows` gives no collection named "Movies". This holds whatever the folder's content choice.
 
 **Where things are written.** App-writable storage is `/download0/hui`: covers,
 wallpapers and descriptions in `covers/` (a description is `<id>.txt`; an empty

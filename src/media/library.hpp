@@ -115,6 +115,10 @@ std::size_t season_total(const Movie &show);
 // Every video below one is an episode.
 bool is_series_folder(std::string_view folder_name);
 
+// The folders films are kept in, by their name: "movies", "Movies", "films", "Filme". Inside a
+// share or an extra folder one is where the films start, so its subfolders are the collections.
+bool is_movies_folder(std::string_view folder_name);
+
 // What a folder holds, as the viewer chose it for an extra folder (Settings > Library).
 // Automatic goes by the names: a series folder (is_series_folder) anywhere below it holds
 // series, and a file with an episode mark is one. Series: every video is an episode, the first

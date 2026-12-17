@@ -34,7 +34,8 @@ every drive. Up to eight. Left and right on a folder choose what it holds:
 
 - **Automatic** (the default): a `series`, `Serien`, `tvshows` or `TV Shows` folder anywhere
   inside it holds series, one folder per series; a file with an episode mark is an episode;
-  everything else is a film.
+  everything else is a film. A `movies`, `Movies`, `films` or `Filme` folder inside it is
+  where the films are, as on a drive: its subfolders are the collections, not the folder itself.
 - **Movies:** every video in it is a film, episode marks or not.
 - **Series:** every video in it is an episode, and the first folder below it is the series,
   as in `tvshows`.

@@ -5,6 +5,9 @@
 - Fixed: a film with **TrueHD** sound (5.1 or 7.1) stayed on the loading spinner.
   The sound's queue counted packets, and TrueHD's are so small that it was full after half a
   second, before the first picture.
+- Fixed: a network share or extra folder holding a `Movies` folder (beside `TVShows`) showed
+  every film in a collection named "Movies". Such a folder now works as on a drive: the folders
+  inside it are the collections.
 - Leaving the player with Circle makes the same soft, short click as the tabs, a little lower,
   instead of the second-long swell.
 
