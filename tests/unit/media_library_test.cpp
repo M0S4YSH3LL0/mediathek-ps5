@@ -366,6 +366,7 @@ TEST(MovieLibrary, NamesTheDrives)
     EXPECT_EQ(drive_label("/mnt/usb0/movies/a.mkv"), "USB 1");
     EXPECT_EQ(drive_label("/mnt/usb3/movies/a.mkv"), "USB 4");
     EXPECT_EQ(drive_label("/mnt/ext1/movies/a.mkv"), "Drive 2");
+    EXPECT_EQ(drive_label("ntfs://da0p1/Movies/a.mkv"), "NTFS drive");
 }
 
 TEST(MovieProgress, ResumesInTheMiddleAndForgetsTheCredits)

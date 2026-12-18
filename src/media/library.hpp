@@ -222,7 +222,9 @@ ScanResult walk_folders(const std::vector<std::string> &roots);
 
 // The drives a console has, in order: "/data", "" (the system's root), "/mnt/usb0" ...
 std::vector<std::string> scan_drives();
-// The folders searched on a console, in order.
+// The folders looked for on every drive, in order: "movies", "Movies", "mediathek/movies" ...
+std::vector<std::string> default_folder_names();
+// The folders searched on a console, in order: each of default_folder_names() on each drive.
 std::vector<std::string> default_roots();
 
 // Names the drive a path lives on: "/data/movies/x.mkv" is "Internal",

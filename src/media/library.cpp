@@ -8,6 +8,7 @@
 #include "core/save_file.hpp"
 #include "media/mediainfo.hpp"
 #include "media/network_share.hpp"
+#include "media/ntfs_scan.hpp"
 #include "media/title.hpp"
 
 #include <algorithm>
@@ -218,14 +219,19 @@ std::vector<std::string> scan_drives()
     return drives;
 }
 
-std::vector<std::string> default_roots()
+std::vector<std::string> default_folder_names()
 {
     // The same folders, in the same order, as main() in helper/mt-scan.c.
+    return {
+        "movies",   "Movies", "mediathek/movies", "mediathek/Movies",  "tvshows",         "TVShows",
+        "TV Shows", "series", "Series",           "mediathek/tvshows", "mediathek/series"};
+}
+
+std::vector<std::string> default_roots()
+{
     std::vector<std::string> roots;
     for (const std::string &drive : scan_drives())
-        for (const char *folder :
-             {"movies", "Movies", "mediathek/movies", "mediathek/Movies", "tvshows", "TVShows",
-              "TV Shows", "series", "Series", "mediathek/tvshows", "mediathek/series"})
+        for (const std::string &folder : default_folder_names())
             roots.push_back(drive + "/" + folder);
     return roots;
 }
@@ -268,6 +274,8 @@ std::string drive_label(std::string_view path)
         return i18n::tr(i18n::Text::drive_internal);
     if (path.substr(0, kSmbScheme.size()) == kSmbScheme)
         return i18n::tr(i18n::Text::drive_network);
+    if (is_ntfs_path(path))
+        return i18n::tr(i18n::Text::drive_ntfs);
     return i18n::tr(i18n::Text::drive_library);
 }
 

@@ -351,6 +351,7 @@ HUI_TEXT(drive_usb, "USB {}", "USB {}")
 HUI_TEXT(drive_extended, "Drive {}", "Laufwerk {}")
 HUI_TEXT(drive_library, "Library", "Bibliothek")
 HUI_TEXT(drive_network, "Network", "Netzwerk")
+HUI_TEXT(drive_ntfs, "NTFS drive", "NTFS-Laufwerk")
 
 // ---- the scan helper
 HUI_TEXT(scan_missing, "The scanner (mt-scan.elf) is missing from the app folder.",
