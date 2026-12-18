@@ -186,6 +186,13 @@ The app never opens a network stream; the https and iconv code is linked
 because FFmpeg's libraries reference it, and the symbols the app's runtime
 lacks for it are stubbed in `src/platform/ps5/libc_gaps.c`.
 
+## NTFS drives
+
+The NTFS reader (`src/media/ntfs_volume.cpp`) is ported from `evo_ntfs.c` of
+[EVO Player](https://github.com/sainsaji/EVO-PLAYER-PS5) (GPL-3.0-or-later), and the disk helper
+(`helper/mt-disk.c`) follows its block-reader protocol: a payload that reads the raw disk and
+answers offset and length requests over a loopback socket.
+
 ## Movie posters and wallpapers (TMDB)
 
 The app and `tools/fetch-posters.py` download posters and backdrops through
