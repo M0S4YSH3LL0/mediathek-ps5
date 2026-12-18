@@ -7,12 +7,8 @@
 #include "core/i18n.hpp"
 #include "core/save_file.hpp"
 #include "media/scan_folders.hpp"
+#include "platform/ps5/payload.hpp"
 #include "platform/ps5/system.hpp"
-
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -28,7 +24,6 @@ namespace
 constexpr const char *kIndexPath = "/app0/mediathek-index.txt";
 // The build copies assets/ into the app, and the helper is built into assets/helper.
 constexpr const char *kHelperPath = "/app0/assets/helper/mt-scan.elf";
-constexpr int kLoaderPort = 9021;
 constexpr float kPollSeconds = 0.5f;
 // A scan of a few thousand files on a USB drive takes seconds; this is the
 // point where waiting longer would only hide that the payload never ran.
@@ -64,33 +59,17 @@ bool Scanner::start(const std::vector<std::string> &extra_roots)
     const bool embedded = media::embed_helper_roots(&elf, extra_roots);
     sys::log("[HUI] scan extra roots=%zu %s", extra_roots.size(),
              embedded ? "embedded" : "NOT embedded (old helper or too many)");
-    const int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0)
+    switch (send_payload(elf))
     {
+    case PayloadSent::ok:
+        break;
+    case PayloadSent::no_socket:
         note_ = i18n::tr(i18n::Text::scan_no_socket);
         return false;
-    }
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(kLoaderPort);
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (connect(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address)) < 0)
-    {
-        close(fd);
+    case PayloadSent::no_loader:
         note_ = i18n::tr(i18n::Text::scan_no_loader);
         return false;
-    }
-    std::size_t sent = 0;
-    while (sent < elf.size())
-    {
-        const ssize_t written = write(fd, elf.data() + sent, elf.size() - sent);
-        if (written <= 0)
-            break;
-        sent += static_cast<std::size_t>(written);
-    }
-    close(fd);
-    if (sent != elf.size())
-    {
+    case PayloadSent::closed:
         note_ = i18n::tr(i18n::Text::scan_loader_closed);
         return false;
     }
