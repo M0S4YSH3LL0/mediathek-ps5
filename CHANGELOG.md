@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0 (01.000.130)
 
 - New: **NTFS drives.** A USB drive formatted as NTFS, which the PS5 does not mount, is read by
   the app itself: its `movies`, `TVShows` and other folders are found as on any drive, with

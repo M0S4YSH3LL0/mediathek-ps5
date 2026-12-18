@@ -134,5 +134,5 @@ caps; sparse runs and the unwritten tail read as zeros. The tests read four smal
 preview lists the *Space Sagas* collection as on `ntfs://da0p1/Movies`. The log:
 `[HUI] ntfs disks=... volumes=N`, `[HUI] ntfs <volume> "<label>": N videos, M pictures and
 subtitles in T ms`, `[HUI] ntfs refused N videos (...)`, `[HUI] ntfs helper started ok`,
-`[HUI] ntfs <volume>: opened, N MB` or `open failed (why)`. Checked on the console after 1.2.0:
+`[HUI] ntfs <volume>: opened, N MB` or `open failed (why)`. Checked on the console in 1.3.0:
 an NTFS USB drive with a few films is found and its films play.

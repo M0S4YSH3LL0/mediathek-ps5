@@ -24,7 +24,7 @@ named without one, the details page's larger cover and longer descriptions, and 
 player (start again; twice, the episode before). AV1 through dav1d: the app starts
 with it, and a 1080p HDR MKV plays and seeks smoothly. Checked in 1.2.0: network shares (adding
 a NAS share and playing from it), Skip intro and recap with the Up next card at the credits,
-the launch intro, and the soft click between shelves and tabs. Checked after 1.2.0: the lower
+the launch intro, and the soft click between shelves and tabs. Checked in 1.3.0: the lower
 click when leaving the player with Back, a TrueHD film starting (it stayed on the spinner), and
 a share holding `Movies` and `TVShows` giving collections, not one named "Movies". An NTFS
 USB drive: its films found (through `mt-disk.elf`) and played. A forced `.srt` file, 7.1 and 4K AV1 are
