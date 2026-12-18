@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New: **NTFS drives.** A USB drive formatted as NTFS, which the PS5 does not mount, is read by
+  the app itself: its `movies`, `TVShows` and other folders are found as on any drive, with
+  their pictures and subtitles, and the films play and seek from it. Nothing is ever written to
+  the drive. Files Windows compressed or encrypted are left out. A second small helper
+  (`mt-disk.elf`) passes the drive's bytes to the app, read-only; the NTFS reader follows
+  EVO Player's.
 - Fixed: a film with **TrueHD** sound (5.1 or 7.1) stayed on the loading spinner.
   The sound's queue counted packets, and TrueHD's are so small that it was full after half a
   second, before the first picture.

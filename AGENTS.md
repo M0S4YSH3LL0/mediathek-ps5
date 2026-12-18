@@ -29,6 +29,7 @@ kit's OpenGL renderer.
 - `src/core/i18n_texts.inc`: THE text table (English, German).
 - `src/ui/`, `src/gfx/`, `src/audio/`: the kit (components, themes, renderer, mixer).
 - `helper/mt-scan.c`: the scan helper payload, built into `assets/helper/mt-scan.elf`.
+- `helper/mt-disk.c`: the disk reader payload for NTFS drives, `assets/helper/mt-disk.elf`.
 - `host/snapshot_main.cpp`: the PC preview. `tests/unit/`: GoogleTest, no OpenGL
   (`sources.txt` lists what is compiled).
 - `sce_sys/`: what the home screen shows (the owner's artwork). `docs/`: the user guides, the
@@ -152,10 +153,15 @@ folder's git repository and takes more than two minutes; use a long timeout.
 **A sandboxed title cannot list a folder.** The app sends `mt-scan.elf` to an ELF
 loader on `127.0.0.1:9021`; it walks the `movies`, `tvshows`, `series` folders (and their
 spellings, and those below `mediathek/`) of each drive (`MOVIE_FOLDERS` in `mt-scan.c`, the same
-list as `default_roots()` in `library.cpp`; change both, and `MAX_ROOTS` with them), copies small pictures
+list as `default_folder_names()` in `library.cpp`; change both, and `MAX_ROOTS` with them), copies small pictures
 and subtitles next to the app and writes `mediathek-index.txt`, which the app
 reads as `/app0/mediathek-index.txt`. Without a loader the app starts and finds
 nothing. The install folder `/data/homebrew/PPSA66120` is `/app0` inside the app.
+
+**NTFS drives are read by the app itself.** The console does not mount them; the app sends a
+second payload, `mt-disk.elf`, which serves the raw disk on `127.0.0.1:9790`, and reads NTFS with
+`media::NtfsVolume`. The helper opens disks read-only and must never write; files on them are
+`ntfs://daNpM/...` paths. Details in [docs/agents/library.md](docs/agents/library.md).
 
 **The scan helper is silent.** It posts a console notification only when it fails. The "Found N
 movies" message after a scan is the app's own toast at the bottom (`Services::scan_found`).
@@ -165,7 +171,7 @@ part, and update it with your change:
 
 | Before you touch | Read |
 |---|---|
-| the extra scan folders, what is written where in `/download0/hui`, TMDB, series, network shares | [docs/agents/library.md](docs/agents/library.md) |
+| the extra scan folders, what is written where in `/download0/hui`, TMDB, series, network shares, NTFS drives | [docs/agents/library.md](docs/agents/library.md) |
 | the heap, seeking, the hardware decoder, the software fallback, HDR output, surround sound, embedded subtitles, AV1, decoder memory, skip intro | [docs/agents/playback.md](docs/agents/playback.md) |
 | the launch intro, the settings page | [docs/agents/ui.md](docs/agents/ui.md) |
 | what the owner has already checked on the console | [docs/agents/verified.md](docs/agents/verified.md) |
@@ -184,6 +190,8 @@ part, and update it with your change:
   the fixed heap out.
 - Never log a network share's password (`network-shares.txt` only hides it in hex).
 - The extra-roots mark and block size are written in both `mt-scan.c` and the app; change both.
+- `mt-disk.c` never writes to a disk and listens on loopback only. Its port and read limits are
+  written in both the helper and the app (`disk_helper.cpp`, `block_device.hpp`); change both.
 
 **Pitfalls that have already cost time**
 

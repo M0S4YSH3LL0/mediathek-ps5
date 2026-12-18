@@ -14,7 +14,8 @@ six levels deep:
 ```
 
 It searches `movies` and `mediathek/movies`, and the [series folders](#series), on `/data`,
-`/`, `/mnt/usb0-7` and `/mnt/ext0-1`. Press **Options** to scan again.
+`/`, `/mnt/usb0-7` and `/mnt/ext0-1`, and on [NTFS drives](#ntfs-drives). Press **Options** to
+scan again.
 
 Messy names are read too: `blue.harbor.2011.2160p.BluRay.x265-GRP.mkv` is
 *Blue Harbor (2011)*.
@@ -72,6 +73,21 @@ and left and right choose what it holds, as for a folder (Automatic, Movies, Ser
 - **Speed:** a film is read over the network as it plays. A wired connection is the safe
   choice for 4K remuxes.
 
+## NTFS drives
+
+The PS5 itself reads USB drives formatted as exFAT or FAT32. A drive formatted as NTFS (as
+Windows formats large drives) is read by Mediathek on its own, without changing anything on it:
+plug it in and press **Options**. The same folders count as on any drive (`movies`, `Movies`,
+`TVShows`, `mediathek/movies` ...), and so do [other folders](#other-folders) given by name. A
+film from it says *NTFS drive* on its details page.
+
+- **Read only:** Mediathek never writes to the drive; resume points and covers are kept in the
+  app's storage as for every film.
+- **Not read:** files compressed or encrypted by Windows (the blue or green names in Explorer),
+  and a file in an extreme number of pieces. They are left out of the library; copy them
+  without compression to play them.
+- **A drive with several partitions:** each NTFS partition on it is read.
+
 ## Series
 
 Put series in a `tvshows` or `series` folder (also `TV Shows`, `mediathek/tvshows` and
@@ -118,7 +134,8 @@ A sandboxed PS5 title can open a file by its path but cannot list a folder. So
 Mediathek sends a small helper (`helper/mt-scan.c`) to the ELF loader on `127.0.0.1:9021`.
 The helper walks the folders, copies small pictures and subtitles next to the app and writes
 `mediathek-index.txt`. The app reads the last index at start-up, which is why the library
-opens at once.
+opens at once. NTFS drives are read through a second helper (`helper/mt-disk.c`), which only
+hands the app the drive's raw bytes, read-only, on `127.0.0.1`.
 
 Covers, descriptions and file facts live in `/download0/hui` and survive a rescan, as
 does the day each film and episode was first found (`added.txt`), which is what

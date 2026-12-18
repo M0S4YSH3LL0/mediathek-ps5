@@ -1,6 +1,7 @@
 # Library notes for agents
 
-What is not obvious about the scan, the files the app writes, TMDB, series and network shares.
+What is not obvious about the scan, the files the app writes, TMDB, series, network shares and
+NTFS drives.
 [AGENTS.md](../../AGENTS.md) points here; read it first.
 
 **Extra folders reach the helper inside its own bytes.** The loader runs a payload with no
@@ -101,3 +102,37 @@ the imports `readv`, `writev`, `select`, `random`, `srandom` and `asprintf`; `ge
 `opened, N MB, reads of K KB`. Checked on the console: the app starts with libsmb2, adds a real
 NAS and plays from it. Still open: whether a 4K remux reads fast enough (one request at a time, no
 read-ahead).
+
+**NTFS drives.** The console mounts exFAT and FAT32 sticks at `/mnt/usbN`; an NTFS disk is only
+a raw `/dev/daN`, which a payload can read and the app's sandbox cannot even see. So the app reads
+NTFS itself (`media::NtfsVolume`, `src/media/ntfs_volume.cpp`, ported from EVO Player's
+`evo_ntfs.c`) through a second helper, `helper/mt-disk.c` (`assets/helper/mt-disk.elf`), sent to
+the loader like `mt-scan.elf` (`ps5::send_payload`) when port 9790 does not answer, then tried
+30 x 100 ms. The helper listens on 127.0.0.1 only and **never writes**: it opens whole disks
+`daN` read-only. After `LIST` (the disk names) or `OPEN daN` (one line back, `OK` or why), a
+client sends 12-byte requests (u64 offset, u32 length, little-endian), each answered with an i32
+count and the bytes; offsets and lengths are 4 KiB aligned (`media::kBlockAlign`), at most 1 MiB
+(`kMaxBlockRead`). A thread per client; it exits 30 s after its last client left, so the next
+scan or film starts it again. `ps5::HelperDisk` is the client (10 s socket timeouts).
+`find_ntfs_volumes` finds a volume on the whole disk, in an MBR partition (LBA x 512 or x 4096)
+or a GPT one; an exFAT partition on the same disk is passed over. A file there is the path
+`ntfs://da0p1/Movies/x.mkv` (`da0` for a volume on the whole disk; `media::split_ntfs_path`)
+everywhere, as `smb://` is, and `drive_label` names it "NTFS drive". The listing runs on
+`media::DriveService`'s worker after each scan (`ps5::list_ntfs`), looks for
+`default_folder_names()` and the extra folders given by name (not those with a `/`), matched
+case-insensitively through the volume's `$UpCase`, 5 levels deep; pictures (up to 16 MiB) and
+subtitles (up to 4 MiB) beside a video are copied into `/download0/hui/net/<crc>.<ext>` as for a
+share, and the listing is kept in `/download0/hui/ntfs-index.txt`, loaded at start.
+`ps5::MediaFile` opens an `ntfs://` path with its own helper connection and volume (one helper
+read per FFmpeg read). Everything read from the disk is capped, as a damaged or hostile disk must
+fail cleanly on the fixed heap: 65536 runs, 100000 entries per folder, 32 levels, a 1 MiB
+attribute list, records of 4 KiB; a run outside the volume is damage. Compressed and encrypted
+files are refused (listed in the log, not in the library), as are files too fragmented for the
+caps; sparse runs and the unwritten tail read as zeros. The tests read four small NTFS images in
+`tests/fixtures/ntfs/` (`.sparse`: only the written sectors), made by
+`tools/make-ntfs-fixtures.sh` (mkntfs and ntfs-3g, no root) and `tools/pack-sparse-image.py`. The
+preview lists the *Space Sagas* collection as on `ntfs://da0p1/Movies`. The log:
+`[HUI] ntfs disks=... volumes=N`, `[HUI] ntfs <volume> "<label>": N videos, M pictures and
+subtitles in T ms`, `[HUI] ntfs refused N videos (...)`, `[HUI] ntfs helper started ok`,
+`[HUI] ntfs <volume>: opened, N MB` or `open failed (why)`. Checked on the console after 1.2.0:
+an NTFS USB drive with a few films is found and its films play.
