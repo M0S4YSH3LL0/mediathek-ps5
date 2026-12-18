@@ -25,9 +25,11 @@
 #include "gfx/video_converter.hpp"
 #include "media/added.hpp"
 #include "media/cover_service.hpp"
+#include "media/drive_service.hpp"
 #include "media/hdr_output.hpp"
 #include "media/library.hpp"
 #include "media/network_share.hpp"
+#include "media/ntfs_scan.hpp"
 #include "media/poster_cache.hpp"
 #include "media/progress.hpp"
 #include "media/scan_folders.hpp"
@@ -38,6 +40,7 @@
 #include "platform/ps5/audio_out.hpp"
 #include "platform/ps5/video_out.hpp"
 #include "platform/ps5/dns.h"
+#include "platform/ps5/disk_helper.hpp"
 #include "platform/ps5/display_egl.hpp"
 #include "platform/ps5/ffmpeg_player.hpp"
 #include "platform/ps5/http.hpp"
@@ -93,6 +96,10 @@ constexpr const char *kAddedPath = "/download0/hui/added.txt";
 constexpr const char *kNetworkSharesPath = "/download0/hui/network-shares.txt";
 constexpr const char *kNetworkIndexPath = "/download0/hui/network-index.txt";
 constexpr const char *kNetworkCopies = "/download0/hui/net";
+// The last listing of the NTFS drives (which the console does not mount; the app reads them
+// itself through the disk reader payload), so their films are there at once at the next start.
+// Their posters and subtitles are copied beside the shares'.
+constexpr const char *kNtfsIndexPath = "/download0/hui/ntfs-index.txt";
 // New pictures reach the screen at most this often: each one rebuilds the shelves.
 constexpr double kCoverApplySeconds = 1.5;
 // Saved at most this often while something changes; the player also marks its
@@ -415,16 +422,20 @@ int main()
         if (save::read_file(kAddedPath, &text, 16u << 20) && !added.decode(text))
             sys::log("[HUI] added unreadable, starting from the files' times");
     }
-    // The library is made of two scans: the drives' (the helper's, or a direct walk) and the
-    // network shares' (listed by the app itself, on ShareService's thread). Each replaces its
-    // half when it is done, and the library is made again from both.
+    // The library is made of three scans: the drives' (the helper's, or a direct walk), the
+    // network shares' (listed by the app itself, on ShareService's thread) and the NTFS drives'
+    // (read by the app through the disk reader, on DriveService's thread). Each replaces its
+    // part when it is done, and the library is made again from all three.
     media::ScanResult local_scan;
     media::ScanResult network_scan;
+    media::ScanResult ntfs_scan;
     const auto adopt = [&]()
     {
-        const media::ScanResult scan = media::merge_scans(local_scan, network_scan);
+        const media::ScanResult scan =
+            media::merge_scans(media::merge_scans(local_scan, network_scan), ntfs_scan);
         media::RootContents contents = media::root_contents(services.scan_folders);
         contents.merge(media::share_contents(services.network_shares));
+        contents.merge(media::ntfs_contents(services.scan_folders, ntfs_scan));
         services.library = media::Library::from_scan(scan, contents);
         if (added.apply(&services.library, services.clock()))
         {
@@ -458,6 +469,7 @@ int main()
     }
     media::ShareService shares([](const media::NetworkShare &share)
                                { return ps5::list_share(share, kNetworkCopies); });
+    media::DriveService drives;
     bool helper_running = false;
     bool scan_again = false; // the folders changed while the helper was running
     // Lists the shares again; false when there are none (their half of the library is empty).
@@ -474,6 +486,9 @@ int main()
     const auto scan = [&]()
     {
         const bool network = scan_network();
+        // Every scan looks for NTFS drives: one may have been plugged in since the last.
+        drives.scan([folders = services.scan_folders]
+                    { return ps5::list_ntfs(folders, kNetworkCopies).scan; });
         const media::ScanResult direct =
             media::walk_folders(media::scan_roots(services.scan_folders));
         if (!direct.videos.empty())
@@ -489,9 +504,9 @@ int main()
             sys::log("[HUI] scan helper started=%d %s", helper_running ? 1 : 0,
                      scanner.note().c_str());
         }
-        services.scanning = helper_running || network;
+        services.scanning = true; // the NTFS drives' listing is under way
         if (!helper_running && !network)
-            adopt(); // nothing more is coming: what was found is the library now
+            adopt(); // what was found is the library now; the NTFS drives' part follows
     };
     services.rescan = scan;
     services.scan_folders_changed = [&]()
@@ -535,7 +550,11 @@ int main()
         if (save::read_file(kNetworkIndexPath, &text, 64u << 20) &&
             media::parse_index(text, &cached))
             network_scan = media::under_shares(cached, services.network_shares);
-        if (!local_scan.videos.empty() || !network_scan.videos.empty())
+        media::ScanResult ntfs_cached;
+        if (save::read_file(kNtfsIndexPath, &text, 64u << 20) &&
+            media::parse_index(text, &ntfs_cached))
+            ntfs_scan = std::move(ntfs_cached);
+        if (!local_scan.videos.empty() || !network_scan.videos.empty() || !ntfs_scan.videos.empty())
             adopt();
     }
     scan();
@@ -641,7 +660,7 @@ int main()
                 helper_running = false;
                 local_scan = std::move(found);
                 adopt();
-                if (!shares.scanning())
+                if (!shares.scanning() && !drives.scanning())
                     services.scan_found = static_cast<int>(services.library.size());
                 services.scan_note.clear();
             }
@@ -686,11 +705,25 @@ int main()
                 if (!failure.empty())
                     sys::log("[HUI] network index not saved: %s", failure.c_str());
                 adopt();
-                if (!helper_running)
+                if (!helper_running && !drives.scanning())
                     services.scan_found = static_cast<int>(services.library.size());
             }
         }
-        services.scanning = helper_running || shares.scanning();
+        {
+            media::ScanResult listed;
+            if (drives.take(&listed))
+            {
+                ntfs_scan = std::move(listed);
+                const std::string failure =
+                    save::write_atomic(kNtfsIndexPath, media::format_index(ntfs_scan));
+                if (!failure.empty())
+                    sys::log("[HUI] ntfs index not saved: %s", failure.c_str());
+                adopt();
+                if (!helper_running && !shares.scanning())
+                    services.scan_found = static_cast<int>(services.library.size());
+            }
+        }
+        services.scanning = helper_running || shares.scanning() || drives.scanning();
         posters.poll();
         cover_wait += static_cast<double>(dt);
         if (cover_wait >= kCoverApplySeconds)

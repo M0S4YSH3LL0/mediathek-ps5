@@ -1,10 +1,13 @@
-// Mediathek - A film's file for FFmpeg's reads: on a drive, or on a network share over SMB.
+// Mediathek - A film's file for FFmpeg's reads: on a drive, a network share or an NTFS drive.
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "platform/ps5/media_file.hpp"
 
 #include "media/network_share.hpp"
+#include "media/ntfs_scan.hpp"
+#include "media/ntfs_volume.hpp"
+#include "platform/ps5/disk_helper.hpp"
 #include "platform/ps5/smb.hpp"
 #include "platform/ps5/system.hpp"
 
@@ -30,14 +33,69 @@ namespace
 constexpr int kReadTimeoutSeconds = 15;
 } // namespace
 
+// Here, where the NTFS reader's types are complete.
+MediaFile::MediaFile() = default;
+
 MediaFile::~MediaFile()
 {
     close();
 }
 
+int MediaFile::open_ntfs(const std::string &path)
+{
+    media::NtfsPath parts;
+    if (!media::split_ntfs_path(path, &parts))
+        return -ENOENT;
+    disk_ = std::make_unique<HelperDisk>();
+    if (const int code = disk_->open(parts.disk); code != 0)
+    {
+        sys::log("[HUI] ntfs %s: open failed (no disk %s, %d)", parts.volume.c_str(),
+                 parts.disk.c_str(), code);
+        close();
+        return code;
+    }
+    // The volume by its place on the disk: "da0p1" is the first partition's, "da0" the disk's.
+    const std::string suffix = parts.volume.substr(parts.disk.size());
+    volume_ = std::make_unique<media::NtfsVolume>();
+    bool mounted = false;
+    for (const media::NtfsSpot &spot : media::find_ntfs_volumes(*disk_))
+        if (spot.suffix == suffix)
+        {
+            mounted = volume_->mount(disk_.get(), spot.offset);
+            break;
+        }
+    media::NtfsEntry entry;
+    if (!mounted || !volume_->find(parts.inside, &entry) || entry.folder)
+    {
+        sys::log("[HUI] ntfs %s: open failed (%s)", parts.volume.c_str(),
+                 mounted ? "no such file" : "no such volume");
+        close();
+        return -ENOENT;
+    }
+    ntfs_file_ = std::make_unique<media::NtfsFile>();
+    if (!ntfs_file_->open(volume_.get(), entry.record))
+    {
+        const media::NtfsRefusal why = volume_->refusal(entry.record);
+        sys::log("[HUI] ntfs %s: open failed (%s)", parts.volume.c_str(),
+                 why == media::NtfsRefusal::compressed       ? "compressed"
+                 : why == media::NtfsRefusal::encrypted      ? "encrypted"
+                 : why == media::NtfsRefusal::too_fragmented ? "too fragmented"
+                                                             : "damaged");
+        close();
+        return -EIO;
+    }
+    size_ = static_cast<std::int64_t>(ntfs_file_->size());
+    position_ = 0;
+    sys::log("[HUI] ntfs %s: opened, %lld MB", parts.volume.c_str(),
+             static_cast<long long>(size_ >> 20));
+    return 0;
+}
+
 int MediaFile::open(const std::string &path)
 {
     close();
+    if (media::is_ntfs_path(path))
+        return open_ntfs(path);
     if (!media::is_network_path(path))
     {
         fd_ = ::open(path.c_str(), O_RDONLY);
@@ -89,6 +147,9 @@ void MediaFile::close()
     file_ = nullptr;
     close_share(context_);
     context_ = nullptr;
+    ntfs_file_.reset();
+    volume_.reset();
+    disk_.reset();
     size_ = -1;
     position_ = 0;
 }
@@ -99,6 +160,18 @@ int MediaFile::read(std::uint8_t *buffer, int size)
     {
         const ssize_t got = ::read(fd_, buffer, static_cast<std::size_t>(size));
         return got < 0 ? -errno : static_cast<int>(got);
+    }
+    if (ntfs_file_ != nullptr)
+    {
+        if (size <= 0)
+            return 0;
+        // At most one helper read's worth: FFmpeg asks again for the rest.
+        const int got = ntfs_file_->read(
+            static_cast<std::uint64_t>(position_), buffer,
+            std::min<std::uint32_t>(static_cast<std::uint32_t>(size), media::kMaxBlockRead));
+        if (got > 0)
+            position_ += got;
+        return got;
     }
     if (file_ == nullptr)
         return -EBADF;
@@ -120,9 +193,9 @@ std::int64_t MediaFile::seek(std::int64_t offset, int whence)
         const off_t at = ::lseek(fd_, static_cast<off_t>(offset), whence);
         return at < 0 ? -1 : static_cast<std::int64_t>(at);
     }
-    if (file_ == nullptr)
+    if (file_ == nullptr && ntfs_file_ == nullptr)
         return -1;
-    // Reads take the position with them (pread), so a seek never asks the server.
+    // Reads take the position with them (pread), so a seek never asks the server or the disk.
     std::int64_t at = -1;
     if (whence == SEEK_SET)
         at = offset;

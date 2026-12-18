@@ -1,25 +1,35 @@
-// Mediathek - A film's file for FFmpeg's reads: on a drive, or on a network share over SMB.
+// Mediathek - A film's file for FFmpeg's reads: on a drive, a network share or an NTFS drive.
 // Copyright (C) 2026 BlackBearReloaded
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 struct smb2_context;
 struct smb2fh;
 
+namespace hui::media
+{
+class NtfsVolume;
+class NtfsFile;
+} // namespace hui::media
+
 namespace hui::ps5
 {
 
+class HelperDisk;
+
 // What the player and the probe read through FFmpeg's custom I/O: a file descriptor for a path
 // on a drive, a connection of its own to the share for "smb://..." (libsmb2's context is not
-// shared between threads, so each reader has one). Used from one thread at a time.
+// shared between threads, so each reader has one), and for "ntfs://..." a connection of its own
+// to the disk reader with the volume read on it. Used from one thread at a time.
 class MediaFile
 {
   public:
-    MediaFile() = default;
+    MediaFile();
     ~MediaFile();
     MediaFile(const MediaFile &) = delete;
     MediaFile &operator=(const MediaFile &) = delete;
@@ -29,7 +39,7 @@ class MediaFile
     void close();
     bool is_open() const
     {
-        return fd_ >= 0 || file_ != nullptr;
+        return fd_ >= 0 || file_ != nullptr || ntfs_file_ != nullptr;
     }
     bool network() const
     {
@@ -50,6 +60,11 @@ class MediaFile
     std::int64_t size_ = -1;
     std::int64_t position_ = 0;
     std::uint32_t max_read_ = 0;
+    std::unique_ptr<HelperDisk> disk_;
+    std::unique_ptr<media::NtfsVolume> volume_;
+    std::unique_ptr<media::NtfsFile> ntfs_file_;
+
+    int open_ntfs(const std::string &path);
 };
 
 } // namespace hui::ps5

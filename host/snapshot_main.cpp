@@ -440,8 +440,22 @@ int main(int argc, char **argv)
         const std::string folder = movies != nullptr ? movies : "build/sample-movies/movies";
         // The samples keep their series beside the films, as a drive would.
         const std::string parent = hui::media::directory_of(folder);
-        services.library = hui::media::Library::from_scan(
-            hui::media::walk_folders({folder, parent + "/tvshows", parent + "/series"}));
+        hui::media::ScanResult scan =
+            hui::media::walk_folders({folder, parent + "/tvshows", parent + "/series"});
+        // One collection as if on an NTFS drive (read through the disk helper on the console),
+        // so the details page shows that drive's label; the pictures stay readable where they are.
+        const std::string ntfs_folder = "ntfs://da0p1/Movies";
+        for (auto *files : {&scan.videos, &scan.images, &scan.subtitles})
+            for (hui::media::FoundFile &file : *files)
+                if (file.path.compare(0, folder.size(), folder) == 0 &&
+                    file.path.find("/Space Sagas/") != std::string::npos)
+                {
+                    if (file.readable.empty())
+                        file.readable = file.path;
+                    file.path = ntfs_folder + file.path.substr(folder.size());
+                }
+        scan.roots.push_back(ntfs_folder);
+        services.library = hui::media::Library::from_scan(scan);
         std::fprintf(stderr, "library: %zu movies and %zu series from %s\n",
                      services.library.film_count(), services.library.show_count(), folder.c_str());
         // Descriptions as the console would have fetched them (invented).
