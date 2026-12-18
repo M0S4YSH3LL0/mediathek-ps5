@@ -133,7 +133,14 @@ assets/helper/mt-scan.elf: helper/mt-scan.c sce_sys/param.json
 	@mkdir -p assets/helper
 	@$(PS5_PAYLOAD_SDK)/bin/prospero-clang -Wall -O2 -DMT_HOME='"/data/homebrew/$(HELPER_TITLE_ID)"' -o $@ $<
 
-app: $(RUNTIME) opengl assets/helper/mt-scan.elf
+# The disk reader: a payload that serves raw blocks of USB disks to the app's NTFS reader, as
+# the console does not mount NTFS and the sandbox has no disk nodes.
+assets/helper/mt-disk.elf: helper/mt-disk.c
+	@printf '%s\n' '==> [helper] Building the disk reader payload'
+	@mkdir -p assets/helper
+	@$(PS5_PAYLOAD_SDK)/bin/prospero-clang -Wall -Werror -O2 -o $@ $< -lpthread
+
+app: $(RUNTIME) opengl assets/helper/mt-scan.elf assets/helper/mt-disk.elf
 	@printf '%s\n' '==> [app] Compiling, linking, signing, and assembling the app folder'
 	@bash tools/build.sh Folder
 
