@@ -15,6 +15,11 @@ HUI_LANG=de tools/host-snapshots.sh build/snapshots-de mediathek   # the same in
 The build fetches dav1d 1.5.4 and Meson (pinned, checked) into `.deps/dav1d` and builds
 dav1d there, once for the console and once for the tests.
 
+The PS5 Payload SDK (v0.50, pinned in `tools/setup-native-dependencies.sh`) goes into
+`.deps/native`; a cached SDK from another pin is replaced. make does not rebuild the helpers
+for a new SDK: after a pin change, delete `assets/helper/mt-scan.elf` and
+`assets/helper/mt-disk.elf` once before building.
+
 Copy `.env.example` to `.env` for your console's address (`make deploy`) and your TMDB
 key. The preview renders the same UI code with Mesa, with no sound and a test picture
 in place of video. `python3 tools/fetch-posters.py /path/to/movies` fetches posters on

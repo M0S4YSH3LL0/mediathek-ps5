@@ -27,5 +27,7 @@ a NAS share and playing from it), Skip intro and recap with the Up next card at 
 the launch intro, and the soft click between shelves and tabs. Checked in 1.3.0: the lower
 click when leaving the player with Back, a TrueHD film starting (it stayed on the spinner), and
 a share holding `Movies` and `TVShows` giving collections, not one named "Movies". An NTFS
-USB drive: its films found (through `mt-disk.elf`) and played. A forced `.srt` file, 7.1 and 4K AV1 are
+USB drive: its films found (through `mt-disk.elf`) and played. Checked in 1.3.1: the app and
+both helpers built with payload SDK v0.50 work as before on 12.70 (scan, NTFS, playback); the
+helpers on 14.xx, the reason for the change, are *not verified*. A forced `.srt` file, 7.1 and 4K AV1 are
 *not verified* yet.

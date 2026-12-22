@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.1 (01.000.131)
+
+- The two helpers (`mt-scan.elf`, which lists the folders, and `mt-disk.elf`, which reads NTFS
+  drives) are built with PS5 Payload SDK v0.50 instead of v0.42, so they can start on firmware
+  14.00, 14.10, 14.20 and 14.22. With v0.42 they stopped before doing anything on 14.xx, and the
+  app found no films. Firmware 14.23 is not in v0.50 yet. Checked on 12.70 only; reports from
+  14.xx are welcome. Thanks to ZigZagBoi1 (#2).
+- Building: the setup script replaces a cached SDK from an older pin. Delete
+  `assets/helper/*.elf` once after such a change, as make does not rebuild them by itself.
+
 ## 1.3.0 (01.000.130)
 
 - New: **NTFS drives.** A USB drive formatted as NTFS, which the PS5 does not mount, is read by

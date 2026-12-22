@@ -7,7 +7,7 @@
 **A Netflix-style library for your movies and series on PS5.**<br>
 Put your films in a `movies` folder and your series in `tvshows`. Mediathek finds them, fetches their posters and plays them.
 
-[![Version 1.3.0](https://img.shields.io/badge/version-1.3.0-F83A4C)](CHANGELOG.md)
+[![Version 1.3.1](https://img.shields.io/badge/version-1.3.1-F83A4C)](CHANGELOG.md)
 [![Platform: PS5](https://img.shields.io/badge/platform-PS5-F83A4C)](#install)
 [![Tested on: PS5 firmware 12.70](https://img.shields.io/badge/tested%20on-FW%2012.70-F83A4C)](docs/STATUS.md)
 [![Languages: English, German](https://img.shields.io/badge/languages-EN%20%7C%20DE-F83A4C)](docs/SETTINGS.md#language)
@@ -79,7 +79,7 @@ about ten seconds until it appears on the home screen.
 
 ## Status
 
-Version 1.3.0, tested on firmware 12.70. Details in [docs/STATUS.md](docs/STATUS.md).
+Version 1.3.1, tested on firmware 12.70. Details in [docs/STATUS.md](docs/STATUS.md).
 
 ## Credits
 
