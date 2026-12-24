@@ -625,6 +625,23 @@ TEST_F(MediathekTest, ThePlaybackPageChoosesHowIntrosAreSkipped)
     expect_drawable(*design);
 }
 
+TEST_F(MediathekTest, ThePlaybackPageChoosesHowCreditsAreSkipped)
+{
+    auto design = make();
+    open_category(*design, kPlayback);
+    // Past Skip intros (the seventh row) to Skip credits.
+    for (int i = 0; i < 7; ++i)
+        send(*design, nav(Direction::down), 0.3f);
+    context_.settings_changed = false;
+    send(*design, nav(Direction::right), 0.3f);
+    EXPECT_EQ(settings_.skip_credits, 1); // Automatically
+    EXPECT_TRUE(context_.settings_changed);
+    send(*design, nav(Direction::right), 0.3f);
+    EXPECT_EQ(settings_.skip_credits, 2); // Off
+    EXPECT_EQ(settings_.skip_segments, 0);
+    expect_drawable(*design);
+}
+
 TEST_F(MediathekTest, TheTabKeysSwitchBetweenHomeAndTheMovieGrid)
 {
     fill_library();
@@ -1746,9 +1763,127 @@ TEST_F(MediathekTest, WithoutSkipTimesTheCardWaitsForItsFortySeconds)
     EXPECT_EQ(player_->state(), media::PlayerState::paused);
 }
 
+TEST_F(MediathekTest, AutomaticCreditsStartTheNextEpisodeAtOnce)
+{
+    settings_.skip_credits = 1;
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // S1 E1 from its start, open
+    wait_skip(*design, episode_id(1, 1));
+    EXPECT_LT(player_->position(), 40.0) << "intros are the other setting's";
+    player_->seek_to(6998.0);
+    send(*design, idle(), 0.2f);
+    EXPECT_GT(player_->position(), 6990.0) << "not yet";
+    send(*design, idle(), 2.0f); // the credits start at 7000 s
+    EXPECT_TRUE(services_.progress.watched(episode_id(1, 1)));
+    EXPECT_EQ(toast_width(*design), toast_width_of(tr(Text::credits_skipped)));
+    send(*design, idle(), 1.0f);
+    EXPECT_EQ(player_->state(), media::PlayerState::playing);
+    EXPECT_LT(player_->position(), 60.0);
+    send(*design, idle(), 30.0f);
+    send(*design, press(Action::back), 0.5f);
+    EXPECT_TRUE(services_.progress.in_progress(episode_id(1, 2)));
+}
+
+TEST_F(MediathekTest, AutomaticCreditsOnTheLastEpisodeFinishIt)
+{
+    settings_.skip_credits = 1;
+    fill_library_with_series();
+    with_skip_times();
+    services_.progress.update(episode_id(2, 2), 600.0, 7200.0, clock_seconds_);
+    ++services_.revision;
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f); // resumes S2 E2, the last
+    wait_skip(*design, episode_id(2, 2));
+    player_->seek_to(6999.0);
+    send(*design, idle(), 1.5f);
+    EXPECT_TRUE(services_.progress.watched(episode_id(2, 2)));
+    EXPECT_NE(player_->state(), media::PlayerState::playing);
+    EXPECT_EQ(toast_width(*design), toast_width_of(tr(Text::finished)));
+    expect_drawable(*design);
+}
+
+TEST_F(MediathekTest, AutomaticCreditsAreNotSkippedAfterASeekIntoThem)
+{
+    settings_.skip_credits = 1;
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f);
+    wait_skip(*design, episode_id(1, 1));
+    player_->seek_to(7010.0); // the viewer jumped into them: the card, as with the button
+    send(*design, idle(), 1.0f);
+    EXPECT_GE(player_->position(), 7010.0);
+    EXPECT_FALSE(services_.progress.watched(episode_id(1, 1)));
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_TRUE(played(audio::Cue::launch)) << "Cross on the card still plays the next episode";
+}
+
+TEST_F(MediathekTest, AutomaticCreditsWaitWhilePaused)
+{
+    settings_.skip_credits = 1;
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f);
+    wait_skip(*design, episode_id(1, 1));
+    player_->seek_to(50.0); // between the recap and the intro: Cross pauses
+    send(*design, idle(), 0.2f);
+    send(*design, press(Action::confirm), 0.2f);
+    ASSERT_EQ(player_->state(), media::PlayerState::paused);
+    player_->seek_to(7000.5);
+    send(*design, idle(), 1.0f);
+    EXPECT_FALSE(services_.progress.watched(episode_id(1, 1)));
+    EXPECT_EQ(player_->state(), media::PlayerState::paused);
+}
+
+TEST_F(MediathekTest, CreditsOffKeepsTheCardAtFortySecondsButIntrosStillSkip)
+{
+    settings_.skip_credits = 2;
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f);
+    wait_skip(*design, episode_id(1, 1));
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_GE(player_->position(), 40.0) << "the recap's button";
+    player_->seek_to(7010.0);
+    send(*design, idle(), 1.0f);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_EQ(player_->state(), media::PlayerState::paused) << "no card before the last 40 s";
+}
+
+TEST_F(MediathekTest, IntrosOffStillAsksForTheCredits)
+{
+    settings_.skip_segments = 2;
+    fill_library_with_series();
+    with_skip_times();
+    auto design = make();
+    open_series(*design);
+    send(*design, press(Action::west), 0.6f);
+    wait_skip(*design, episode_id(1, 1));
+    EXPECT_GT(skip_calls(), 0u);
+    player_->seek_to(65.0);
+    send(*design, idle(), 0.2f);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_EQ(player_->state(), media::PlayerState::paused) << "no Skip intro button";
+    send(*design, press(Action::confirm), 0.2f); // resume
+    player_->seek_to(7010.0);
+    send(*design, idle(), 1.0f);
+    send(*design, press(Action::confirm), 0.2f);
+    EXPECT_TRUE(played(audio::Cue::launch)) << "the card from the credits";
+}
+
 TEST_F(MediathekTest, OffAsksNothingAndKeepsTheCardAtFortySeconds)
 {
     settings_.skip_segments = 2;
+    settings_.skip_credits = 2;
     fill_library_with_series();
     with_skip_times();
     auto design = make();

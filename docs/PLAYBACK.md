@@ -64,10 +64,16 @@ ordinary jump, so Left takes you back. The *Up next* card appears when the end c
 (else in the last 40 seconds), and Cross on it plays the next episode at once. Paused, Cross
 resumes as ever.
 
+With *Skip credits* set to *Automatically*, the end credits are not played at all: when they
+start, the next episode starts at once, as it would at the end of the file, with a *Credits
+skipped* message. After the last episode the player closes. Credits you jump into, or that
+start while paused, are left alone, with the *Up next* card.
+
 The times come from [TheIntroDB](https://theintrodb.org), a community database, when an
 episode starts (and for the one after it), and are kept on the console. They need the series
 to be known to TMDB, so a TMDB key (see [Settings](SETTINGS.md#covers-and-descriptions)).
-*Skip intros* in Settings > Playback chooses the button, skipping without asking, or off.
+*Skip intros* and *Skip credits* in Settings > Playback choose, each on its own, the button or
+card, skipping without asking, or off.
 
 In search, every word you type must be in the title; accents and case do not matter.
 Back clears the search first.

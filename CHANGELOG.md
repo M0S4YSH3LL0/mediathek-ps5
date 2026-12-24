@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New: **Skip credits**, a setting of its own beside *Skip intros* (Settings > Playback >
+  Series). On *Automatically*, the next episode starts as soon as an episode's end credits do,
+  as it would at the end of the file; after the last episode the player closes. *Up next* (the
+  default) keeps the card from the start of the credits, *Off* shows it in the last 40 seconds.
+  *Skip intros* now speaks for intros and recaps only. A settings file from before keeps its
+  choice: *Off* turns both off. Thanks to SharkLicker (#3).
 - Fixed: the picture stood still for a moment, up to three times, after every scan of a large library.
   The library is now made again only when the scan found something new.
 

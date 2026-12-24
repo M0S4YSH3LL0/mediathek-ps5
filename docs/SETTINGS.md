@@ -57,7 +57,8 @@ Circle to go back. Changes apply at once and save themselves.
 | Playback: Audio | Audio language | Automatic, German or English: the sound track a film starts with. Automatic plays the track the file chooses; German or English plays that language, else English, else as Automatic. Within a language the main track comes before a commentary. From the next film. |
 | Playback: Audio | Audio output | Automatic: a 5.1 or 7.1 track plays on as many channels (the console mixes it down for two speakers). Stereo: the app mixes it down. From the next film. |
 | Playback: Video | HDR output | Automatic: an HDR film goes to an HDR TV as HDR10 while it plays. Off: always tone-mapped to SDR. |
-| Playback: Series | Skip intros | Button (the default): a *Skip intro* or *Skip recap* button, and the *Up next* card from the end credits. Automatically: an intro or recap is skipped when it starts, with the button still there if you go back into it. Off: none of it, and TheIntroDB is not asked. See [Skip intro](PLAYBACK.md#skip-intro). |
+| Playback: Series | Skip intros | Button (the default): a *Skip intro* or *Skip recap* button. Automatically: an intro or recap is skipped when it starts, with the button still there if you go back into it. Off: no button. See [Skip intro](PLAYBACK.md#skip-intro). |
+| Playback: Series | Skip credits | Up next (the default): the *Up next* card from the start of the end credits. Automatically: when the end credits start, the next episode starts at once (after the last episode, the player closes). Off: the card in the last 40 seconds. TheIntroDB is not asked when both this and *Skip intros* are *Off*. |
 | General | App language | Automatic, English or Deutsch. |
 | General | UI sounds | Menu sounds on or off. |
 | Library | Reload all covers and infos | Fetches everything from TMDB again, with a message that counts the progress. |

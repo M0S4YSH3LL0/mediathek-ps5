@@ -123,8 +123,12 @@ HUI_TEXT(settings_audio_output_hint,
 HUI_TEXT(settings_group_series, "Series", "Serien")
 HUI_TEXT(settings_skip_segments, "Skip intros", "Intros \xC3\xBC" "berspringen")
 HUI_TEXT(settings_skip_segments_hint,
-         "Intro, recap and end credits of episodes, from TheIntroDB. Needs a TMDB key",
-         "Intro, R\xC3\xBC" "ckblick und Abspann von Folgen, von TheIntroDB. Braucht einen TMDB-Schl\xC3\xBC" "ssel")
+         "Intro and recap of episodes, from TheIntroDB. Needs a TMDB key",
+         "Intro und R\xC3\xBC" "ckblick von Folgen, von TheIntroDB. Braucht einen TMDB-Schl\xC3\xBC" "ssel")
+HUI_TEXT(settings_skip_credits, "Skip credits", "Abspann \xC3\xBC" "berspringen")
+HUI_TEXT(settings_skip_credits_hint,
+         "End credits of episodes, from TheIntroDB: the next episode at once, or the Up next card",
+         "Abspann von Folgen, von TheIntroDB: gleich die n\xC3\xA4" "chste Folge oder die Karte Als N\xC3\xA4" "chstes")
 HUI_TEXT(skip_button, "Button", "Schaltfl\xC3\xA4" "che")
 HUI_TEXT(skip_automatically, "Automatically", "Automatisch")
 HUI_TEXT(settings_skip_credit, "Skip times", "Intro-Zeiten")
@@ -272,6 +276,7 @@ HUI_TEXT(skip_intro, "Skip intro", "Intro \xC3\xBC" "berspringen")
 HUI_TEXT(skip_recap, "Skip recap", "R\xC3\xBC" "ckblick \xC3\xBC" "berspringen")
 HUI_TEXT(intro_skipped, "Intro skipped", "Intro \xC3\xBC" "bersprungen")
 HUI_TEXT(recap_skipped, "Recap skipped", "R\xC3\xBC" "ckblick \xC3\xBC" "bersprungen")
+HUI_TEXT(credits_skipped, "Credits skipped", "Abspann \xC3\xBC" "bersprungen")
 HUI_TEXT(label_season, "SEASON {}", "STAFFEL {}")
 HUI_TEXT(label_episode, "EPISODE {}", "FOLGE {}")
 HUI_TEXT(start_over, "Start from the beginning", "Von vorn beginnen")

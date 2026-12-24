@@ -137,6 +137,7 @@ enum SettingsRow : int
     kRowVersion,
     kRowAuthor,
     kRowSkipSegments,
+    kRowSkipCredits,
     kRowSkipCredit,
     kRowFoldersAlways,
     kRowAddFolder,
@@ -219,10 +220,11 @@ constexpr double kSeekHeldStep = 30.0; // first held step, and what each held se
 constexpr double kSeekHeldMax = 300.0; // the longest step, 5 minutes
 // The last seconds of an episode show what comes next; when it ends, that starts.
 constexpr double kUpNextSeconds = 40.0;
-// Settings::skip_segments.
+// Settings::skip_segments and Settings::skip_credits.
 constexpr int kSkipAutomatically = 1;
 constexpr int kSkipOff = 2;
-// A recap or intro entered later than this after its start is not skipped without asking.
+// A recap, intro or the credits entered later than this after their start are not skipped
+// without asking.
 constexpr double kAutoSkipWindow = 3.0;
 // L1 starts the film again; pressed again within this, an episode gives way to the one before.
 constexpr float kDoublePressSeconds = 1.0f;
@@ -1239,6 +1241,12 @@ class Mediathek final : public app::Concept
                     kRowSkipSegments, tr(Text::settings_skip_segments),
                     {tr(Text::skip_button), tr(Text::skip_automatically), tr(Text::settings_off)})
                 .description = tr(Text::settings_skip_segments_hint);
+            // In the order of Settings::skip_credits.
+            settings_form_
+                .add_choice(
+                    kRowSkipCredits, tr(Text::settings_skip_credits),
+                    {tr(Text::up_next), tr(Text::skip_automatically), tr(Text::settings_off)})
+                .description = tr(Text::settings_skip_credits_hint);
             break;
         case kCategoryGeneral:
             settings_form_.add_choice(kRowLanguage, tr(Text::settings_ui_language),
@@ -1317,6 +1325,7 @@ class Mediathek final : public app::Concept
         settings_form_.set_choice(kRowAudioOutput, context_.settings.audio_output);
         settings_form_.set_choice(kRowAudioLanguage, context_.settings.audio_language);
         settings_form_.set_choice(kRowSkipSegments, context_.settings.skip_segments);
+        settings_form_.set_choice(kRowSkipCredits, context_.settings.skip_credits);
     }
 
     void open_settings()
@@ -1887,6 +1896,10 @@ class Mediathek final : public app::Concept
         {
             settings.skip_segments = settings_form_.choice_index(row);
         }
+        else if (row == kRowSkipCredits)
+        {
+            settings.skip_credits = settings_form_.choice_index(row);
+        }
         else if (row == kRowDebug)
         {
             settings.show_fps = settings_form_.toggle_value(row);
@@ -2429,13 +2442,14 @@ class Mediathek final : public app::Concept
         feedback.rumble(0.6f, 0.15f);
     }
 
-    // Asks TheIntroDB for an episode's times, unless skipping is off or the series has no
-    // TMDB number (no key, or TMDB does not know it).
+    // Asks TheIntroDB for an episode's times, unless both the intro and the credits setting are
+    // off or the series has no TMDB number (no key, or TMDB does not know it).
     void request_skip_times(const media::Movie &show, media::EpisodeRef ref)
     {
         const media::Episode *episode = media::episode_at(show, ref);
         if (episode == nullptr || svc_->skips == nullptr || !svc_->show_tmdb_id ||
-            context_.settings.skip_segments == kSkipOff)
+            (context_.settings.skip_segments == kSkipOff &&
+             context_.settings.skip_credits == kSkipOff))
             return;
         const int tmdb_id = svc_->show_tmdb_id(show.id);
         if (tmdb_id > 0)
@@ -2456,13 +2470,46 @@ class Mediathek final : public app::Concept
     {
         const double duration = svc_->player->duration();
         double start = duration - kUpNextSeconds;
-        if (skip_times_ && context_.settings.skip_segments != kSkipOff)
+        if (skip_times_ && context_.settings.skip_credits != kSkipOff)
         {
             const double credits = media::credits_start(*skip_times_, duration);
             if (credits >= 0.0 && credits < start)
                 start = credits;
         }
         return start;
+    }
+
+    // Skip credits: Automatically, and the end credits have just started. As with an intro, only
+    // when they are played into from their start: a seek into them is the viewer's choice, and
+    // leaves the Up next card.
+    bool credits_reached(const media::Player &player) const
+    {
+        if (!skip_times_ || context_.settings.skip_credits != kSkipAutomatically || paused_ ||
+            player.state() != media::PlayerState::playing)
+            return false;
+        const double credits = media::credits_start(*skip_times_, player.duration());
+        const double position = player.position();
+        return credits >= 0.0 && position >= credits && position < credits + kAutoSkipWindow &&
+               std::find(auto_skipped_.begin(), auto_skipped_.end(), credits) ==
+                   auto_skipped_.end();
+    }
+
+    // What the end of the file does, and the end credits skipped without asking: the episode
+    // counts as watched, then the next one plays (what the Up next card counts down to), or the
+    // player closes. `message`: what the toast says over the next episode.
+    void finish_episode(media::Player &player, app::Feedback &feedback,
+                        Text message = Text::next_episode)
+    {
+        svc_->progress.set_watched(playing_item_.id, true, svc_->now());
+        if (upcoming().valid())
+        {
+            open_next(feedback, message);
+            return;
+        }
+        player.close();
+        screen_ = Screen::browse;
+        ++svc_->revision;
+        notify(feedback, tr(Text::finished), audio::Cue::complete);
     }
 
     // Jumps to the end of the recap or intro, as any seek does: Left goes back.
@@ -2483,17 +2530,26 @@ class Mediathek final : public app::Concept
     }
 
     // The next episode, at once: its resume point if it has one. The one playing keeps where
-    // it was left (and is marked watched first when it ran out).
+    // it was left.
     void play_next(app::Feedback &feedback)
+    {
+        if (!upcoming().valid())
+            return;
+        save_progress();
+        open_next(feedback, Text::next_episode);
+    }
+
+    // The next episode, without saving where the one playing is: finish_episode() has marked it
+    // watched, and a position short of the end would take that back (ProgressStore::update).
+    void open_next(app::Feedback &feedback, Text message)
     {
         const media::EpisodeRef next = upcoming();
         if (!next.valid())
             return;
-        save_progress();
         svc_->player->close();
         ++svc_->revision; // Continue Watching moves on to it
         start_playback(playing_, next, true, feedback);
-        notify(feedback, tr(Text::next_episode), audio::Cue::tab);
+        notify(feedback, tr(message), audio::Cue::tab);
     }
 
     // The episode before the one playing, or an invalid reference (a film, the first episode).
@@ -2587,16 +2643,7 @@ class Mediathek final : public app::Concept
         }
         if (state == media::PlayerState::ended)
         {
-            svc_->progress.set_watched(playing_item_.id, true, svc_->now());
-            if (upcoming().valid())
-            {
-                play_next(feedback); // what the Up next card counted down to
-                return;
-            }
-            player.close();
-            screen_ = Screen::browse;
-            ++svc_->revision;
-            notify(feedback, tr(Text::finished), audio::Cue::complete);
+            finish_episode(player, feedback);
             return;
         }
         const bool usable = state == media::PlayerState::playing ||
@@ -2633,6 +2680,12 @@ class Mediathek final : public app::Concept
                                                             : Text::intro_skipped),
                    audio::Cue::select);
             offer.reset();
+        }
+        if (credits_reached(player))
+        {
+            auto_skipped_.push_back(media::credits_start(*skip_times_, player.duration()));
+            finish_episode(player, feedback, Text::credits_skipped);
+            return;
         }
         if (offer)
         {

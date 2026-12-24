@@ -44,6 +44,11 @@ TheIntroDB may have no times for that episode yet (an episode it had nothing for
 again after a week), specials (season 0) are not looked up, and an episode with no number
 in its name cannot be. *Skip intros* in Settings > Playback must not be *Off*.
 
+**Skip intros is set to Automatically, but the end credits still play.**
+The end credits have their own setting: *Skip credits* in Settings > Playback. Set it to
+*Automatically* and the next episode starts as soon as the credits do. Only credits that run to
+the end of the file count; a scene after them keeps them playing.
+
 **Skip intro jumps to the wrong place.**
 The times are for one release of the episode; another cut, or a PAL speed-up, shifts them.
 Press Left to go back. Wrong times can be corrected at [theintrodb.org](https://theintrodb.org).

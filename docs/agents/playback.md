@@ -189,7 +189,14 @@ does, until 2 s before its end; `media::credits_start` is the last credits segme
 (`card_start`). In the player Cross skips while the button shows and plays the next episode while
 the card shows; paused, it resumes. *Skip intros* (`Settings::skip_segments`, settings format 11): 0
 Button, 1 Automatically (only a segment entered within its first 3 s, once per segment per playback;
-the button still shows otherwise), 2 Off (nothing asked). The preview answers every sample episode
+the button still shows otherwise), 2 Off. *Skip credits* (`Settings::skip_credits`, format 12): 0
+Up next (the card from `credits_start`), 1 Automatically, 2 Off (the card in the last 40 s, the
+credits times unused). Automatically (`credits_reached`) follows the intro rule: playing, within
+3 s of `credits_start`, once per playback; then `finish_episode()`, the same code as the `ended`
+state (watched, then the next episode or the player closes). It opens the next episode with
+`open_next()`, which does not save the position first: `ProgressStore::update` with a position
+short of 92% would take the watched mark back. A file older than format 12 gets
+`skip_credits = skip_segments == Off ? Off : Up next`. TheIntroDB is asked unless both are Off. The preview answers every sample episode
 with a recap at 0-20 s, an intro to 1:15 and credits over the last 2 min (`host/snapshot_main.cpp`).
 The log says `[HUI] skip: s1e2 intro 1 recap 0 credits 1`, `none (404)` or `none (<error>)`: the
 evidence to ask for. Settings > About names TheIntroDB, as its terms ask.
