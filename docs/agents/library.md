@@ -23,8 +23,9 @@ A film's collection is named from the deepest root it is under, as an extra fold
 (`is_movies_folder`: movies, films, filme), so a share or extra folder holding `Movies` and
 `TVShows` gives no collection named "Movies". This holds whatever the folder's content choice.
 
-**Where things are written.** App-writable storage is `/download0/hui`: covers,
-wallpapers and descriptions in `covers/` (a description is `<id>.txt`; an empty
+**Where things are written.** App-writable storage is `/download0/hui`: the local drive scan's
+index (`mediathek-index.txt`) and art/subtitle copies (`art/`), covers, wallpapers and descriptions
+in `covers/` (a description is `<id>.txt`; an empty
 one is stored as `"\n"` so TMDB is not asked again, because `CoverStore::exists`
 needs size > 0; likewise `<id>.rating` is `"0"` and `<id>.genres` is `"-"` when TMDB has
 none, and `<id>.title` is `"\n"`, `<id>.year` `"0"`; a series adds `<id>.tmdb`, TMDB's number for it, and

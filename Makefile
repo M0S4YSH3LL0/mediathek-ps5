@@ -123,15 +123,15 @@ $(RUNTIME): $(RUNTIME_INPUTS)
 	@bash tools/rebuild-libc.sh
 
 # The folder scanner: a payload the app sends to the ELF loader, because a
-# sandboxed title cannot list folders. It writes its index into the title's
-# install folder, so the title id is baked in. The build copies assets/ into
-# the app, so the payload travels with it as /app0/assets/helper/mt-scan.elf.
+# sandboxed title cannot list folders. It serves what it found on
+# 127.0.0.1:9791, and the app saves the index and art copies under
+# /download0/hui. The build copies assets/ into the app, so the payload travels
+# with it as /app0/assets/helper/mt-scan.elf.
 PS5_PAYLOAD_SDK ?= $(CURDIR)/.deps/native/ps5-payload-sdk
-HELPER_TITLE_ID := $(shell python3 -c "import json; print(json.load(open('sce_sys/param.json'))['titleId'])" 2>/dev/null)
-assets/helper/mt-scan.elf: helper/mt-scan.c sce_sys/param.json
+assets/helper/mt-scan.elf: helper/mt-scan.c
 	@printf '%s\n' '==> [helper] Building the folder scanner payload'
 	@mkdir -p assets/helper
-	@$(PS5_PAYLOAD_SDK)/bin/prospero-clang -Wall -O2 -DMT_HOME='"/data/homebrew/$(HELPER_TITLE_ID)"' -o $@ $<
+	@$(PS5_PAYLOAD_SDK)/bin/prospero-clang -Wall -Werror -O2 -o $@ $<
 
 # The disk reader: a payload that serves raw blocks of USB disks to the app's NTFS reader, as
 # the console does not mount NTFS and the sandbox has no disk nodes.

@@ -365,8 +365,8 @@ HUI_TEXT(scan_no_loader,
 HUI_TEXT(scan_loader_closed, "The ELF loader closed the connection while the scanner was sent.",
          "Der ELF-Loader hat die Verbindung beendet, w\xC3\xA4hrend der Scanner gesendet wurde.")
 HUI_TEXT(scan_running, "Scanning the drives\xE2\x80\xA6", "Laufwerke werden durchsucht\xE2\x80\xA6")
-HUI_TEXT(scan_silent, "The scanner did not report back. Is the ELF loader running?",
-         "Der Scanner hat sich nicht gemeldet. L\xC3\xA4uft der ELF-Loader?")
+HUI_TEXT(scan_silent, "The scanner was sent, but did not report back.",
+         "Der Scanner wurde gesendet, hat sich aber nicht gemeldet.")
 
 // ---- covers, wallpapers and descriptions from TMDB
 HUI_TEXT(tmdb_no_key, "No TMDB_API_KEY in mediathek.env", "Kein TMDB_API_KEY in mediathek.env")
