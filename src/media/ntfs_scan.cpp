@@ -127,7 +127,8 @@ ScanResult list_ntfs_volume(NtfsVolume &volume, const std::string &volume_url,
         walk(volume, folder.record, root, 0, &seen, &files);
     }
 
-    // Pictures and subtitles count only beside a video, or in a folder below one ("subs").
+    // Subtitles count only beside a video or in a folder below one ("subs"), pictures as
+    // picture_counts says.
     std::set<std::string> video_folders;
     for (const Listed &file : files)
         if (is_video_file(file_name_of(file.path)))
@@ -155,9 +156,10 @@ ScanResult list_ntfs_volume(NtfsVolume &volume, const std::string &volume_url,
         if (!image && !subtitle)
             continue;
         const std::string folder = directory_of(file.path);
-        const bool beside = video_folders.count(folder) > 0 ||
-                            (subtitle && video_folders.count(directory_of(folder)) > 0);
-        if (!beside || file.entry.refusal != NtfsRefusal::none || found.size == 0 ||
+        const bool wanted = image ? picture_counts(file.path, video_folders)
+                                  : video_folders.count(folder) > 0 ||
+                                        video_folders.count(directory_of(folder)) > 0;
+        if (!wanted || file.entry.refusal != NtfsRefusal::none || found.size == 0 ||
             found.size > (image ? kMaxImageBytes : kMaxSubtitleBytes))
             continue;
         found.readable = copy(found.path, file.entry);
