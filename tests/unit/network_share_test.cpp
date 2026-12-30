@@ -184,6 +184,21 @@ TEST(NetworkShare, ClassifiesErrors)
     EXPECT_EQ(classify_share_error(-EIO, "Something odd"), ShareError::other);
 }
 
+TEST(NetworkShare, TriesAgainOnlyWhenTheShareItselfWasRefused)
+{
+    EXPECT_TRUE(refused_at_the_share(
+        -EACCES, "Tree Connect failed with (0xc0000022) STATUS_ACCESS_DENIED. "));
+    // A wrong password is not tried twice: some servers lock the account after a few.
+    EXPECT_FALSE(refused_at_the_share(
+        -ECONNREFUSED, "Session setup failed with (0xc000006d) STATUS_LOGON_FAILURE."));
+    EXPECT_FALSE(refused_at_the_share(
+        -EACCES, "Session setup failed with (0xc0000022) STATUS_ACCESS_DENIED."));
+    EXPECT_FALSE(refused_at_the_share(
+        -ENOENT, "Tree Connect failed with (0xc00000cc) STATUS_BAD_NETWORK_NAME."));
+    EXPECT_FALSE(refused_at_the_share(-ETIMEDOUT, ""));
+    EXPECT_FALSE(refused_at_the_share(0, ""));
+}
+
 TEST(NetworkShare, SaysWhatWentWrong)
 {
     hui::i18n::set_language(hui::i18n::Language::english);
