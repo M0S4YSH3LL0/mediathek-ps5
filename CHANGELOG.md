@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the picture stood still for a moment, up to three times, after every scan of a large library.
+  The library is now made again only when the scan found something new.
+
 ## 1.3.1 (01.000.131)
 
 - The two helpers (`mt-scan.elf`, which lists the folders, and `mt-disk.elf`, which reads NTFS

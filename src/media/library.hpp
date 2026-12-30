@@ -205,6 +205,11 @@ struct ScanResult
     std::vector<FoundFile> subtitles;
 };
 
+// Whether two scans of the same places found the same, so that the library made from one is right
+// for the other. A picture or subtitle file whose size is not known (the scan helper does not say
+// it) may have been replaced, and counts as different.
+bool same_scan(const ScanResult &a, const ScanResult &b);
+
 // The index file that the scan helper payload writes (the app's sandbox
 // cannot list folders itself):
 //   mediathek-index 1

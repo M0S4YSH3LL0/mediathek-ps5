@@ -148,6 +148,23 @@ void walk(const std::string &directory, int depth, ScanResult *out)
 
 } // namespace
 
+bool same_scan(const ScanResult &a, const ScanResult &b)
+{
+    const auto same =
+        [](const std::vector<FoundFile> &x, const std::vector<FoundFile> &y, bool size_needed)
+    {
+        return std::equal(x.begin(), x.end(), y.begin(), y.end(),
+                          [&](const FoundFile &f, const FoundFile &g)
+                          {
+                              return f.path == g.path && f.readable == g.readable &&
+                                     f.size == g.size && f.mtime == g.mtime &&
+                                     (f.size != 0 || !size_needed);
+                          });
+    };
+    return a.roots == b.roots && same(a.videos, b.videos, false) &&
+           same(a.images, b.images, true) && same(a.subtitles, b.subtitles, true);
+}
+
 bool parse_index(std::string_view text, ScanResult *out)
 {
     *out = ScanResult{};
@@ -199,6 +216,11 @@ bool parse_index(std::string_view text, ScanResult *out)
         case 'S':
             file.readable =
                 parts.size() > 2 && !parts[2].empty() ? std::string(parts[2]) : file.path;
+            if (parts.size() > 4)
+            {
+                file.size = to_u64(parts[3]);
+                file.mtime = static_cast<std::int64_t>(to_u64(parts[4]));
+            }
             (parts[0][0] == 'I' ? out->images : out->subtitles).push_back(std::move(file));
             break;
         default:
