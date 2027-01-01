@@ -35,6 +35,7 @@ namespace
 
 constexpr int kScanHelperPort = 9791; // SCAN_PORT in helper/mt-scan.c
 constexpr const char *kIndexPath = "/download0/hui/mediathek-index.txt";
+constexpr const char *kOldIndexPath = "/app0/mediathek-index.txt";
 constexpr const char *kArtDir = "/download0/hui/art";
 // The build copies assets/ into the app, and the helper is built into assets/helper.
 constexpr const char *kHelperPath = "/app0/assets/helper/mt-scan.elf";
@@ -43,7 +44,7 @@ constexpr std::size_t kMaxLineBytes = 4096;
 constexpr std::size_t kMaxImageBytes = 8u << 20;
 constexpr std::size_t kMaxSubtitleBytes = 2u << 20;
 constexpr int kTimeoutSeconds = 30;
-constexpr int kStartTries = 50;
+constexpr int kStartTries = 300; // 30 s, matching WAIT_SECONDS in helper/mt-scan.c
 constexpr int kStartPauseMicroseconds = 100000;
 
 bool write_all(int fd, const void *data, std::size_t size)
@@ -340,7 +341,10 @@ Scanner::~Scanner() = default;
 bool Scanner::load_cached(media::ScanResult *out)
 {
     std::string text;
-    return save::read_file(kIndexPath, &text, kMaxIndexBytes) && media::parse_index(text, out);
+    if (save::read_file(kIndexPath, &text, kMaxIndexBytes))
+        return media::parse_index(text, out);
+    // First start after updating from a release that wrote beside the app.
+    return save::read_file(kOldIndexPath, &text, kMaxIndexBytes) && media::parse_index(text, out);
 }
 
 bool Scanner::start(const std::vector<std::string> &extra_roots)

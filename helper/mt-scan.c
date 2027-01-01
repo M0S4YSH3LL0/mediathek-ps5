@@ -13,8 +13,8 @@
  *             "T\t<seconds>\n"        when this scan started
  *             "R\t<path>\n"           a movies or series folder that exists
  *             "V\t<path>\t<size>\t<mtime>\n"
- *             "I\t<path>\n"           a picture beside a video
- *             "S\t<path>\n"           a subtitle file beside a video
+ *             "I\t<path>\t\t<size>\t<mtime>\n"  a picture beside a video
+ *             "S\t<path>\t\t<size>\t<mtime>\n"  a subtitle file beside a video
  *             "end\n"
  *
  *   App    -> "GET <have_size> <have_mtime> <path>\n"   (for each I or S)
@@ -38,6 +38,7 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -200,12 +201,14 @@ walk(int s, const char *dir, int depth) {
       }
     } else if (has_ext(e->d_name, IMAGE_EXT) && (uint64_t)st.st_size <= MAX_IMAGE_BYTES) {
       if (remember_art(path, &st, MAX_IMAGE_BYTES) == 0) {
-        const int n = snprintf(line, sizeof line, "I\t%s\n", path);
+        const int n = snprintf(line, sizeof line, "I\t%s\t\t%llu\t%lld\n", path,
+                               (unsigned long long)st.st_size, (long long)st.st_mtime);
         if (n > 0 && (size_t)n < sizeof line) send_all(s, line, (size_t)n);
       }
     } else if (has_ext(e->d_name, SUBTITLE_EXT) && (uint64_t)st.st_size <= MAX_SUBTITLE_BYTES) {
       if (remember_art(path, &st, MAX_SUBTITLE_BYTES) == 0) {
-        const int n = snprintf(line, sizeof line, "S\t%s\n", path);
+        const int n = snprintf(line, sizeof line, "S\t%s\t\t%llu\t%lld\n", path,
+                               (unsigned long long)st.st_size, (long long)st.st_mtime);
         if (n > 0 && (size_t)n < sizeof line) send_all(s, line, (size_t)n);
       }
     }
@@ -395,6 +398,7 @@ serve(int s) {
 
 int
 main(void) {
+  signal(SIGPIPE, SIG_IGN); /* don't die if the app hangs up mid-send */
   const int listener = socket(AF_INET, SOCK_STREAM, 0);
   if (listener < 0)
     return 1;
@@ -407,7 +411,7 @@ main(void) {
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK); /* never reachable from the network */
   if (bind(listener, (struct sockaddr *)&address, sizeof address) != 0 ||
       listen(listener, 1) != 0) {
-    close(listener); /* another scan is already running */
+    close(listener); /* another scan helper is still waiting for the app */
     return 0;
   }
   struct pollfd wait = {listener, POLLIN, 0};

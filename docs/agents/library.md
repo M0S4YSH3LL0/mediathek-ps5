@@ -35,7 +35,10 @@ resume points beside them, and in `added.txt` when a scan first found each film 
 (`media::AddedStore`, by id; `Movie::added` is that, not the file's time, which a copy keeps; the
 first start with no file seeds it from the files' times, and entries are never dropped, so a
 drive plugged in again is not "new"). Settings are read from
-`/app0/mediathek.env`.
+`/app0/mediathek.env`. When `/download0/hui/mediathek-index.txt` is missing (first start after
+updating from 1.3.1 or earlier), `Scanner::load_cached` falls back once to
+`/app0/mediathek-index.txt`; any old `/data/homebrew/PPSA66120/mediathek-index.txt` and `art/` stay
+behind unused.
 
 **TMDB.** A v3 key or a v4 token. One request per film brings the poster, the
 wallpaper and the description (`overview`), and only for a film with no cover:

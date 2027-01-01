@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the scanner timed out with "The scanner did not report back" when the app ran from USB
+  or extended storage (for example through Kraken Mount). `mt-scan.elf` now sends the listing
+  and copies of small pictures and subtitles back over `127.0.0.1:9791` instead of writing to
+  `/data/homebrew/PPSA66120`, and the app keeps them in `/download0/hui`. The timeout message
+  no longer blames the ELF loader once the scanner was sent.
+
 ## 1.3.1 (01.000.131)
 
 - The two helpers (`mt-scan.elf`, which lists the folders, and `mt-disk.elf`, which reads NTFS

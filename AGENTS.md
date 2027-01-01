@@ -164,8 +164,9 @@ second payload, `mt-disk.elf`, which serves the raw disk on `127.0.0.1:9790`, an
 `media::NtfsVolume`. The helper opens disks read-only and must never write; files on them are
 `ntfs://daNpM/...` paths. Details in [docs/agents/library.md](docs/agents/library.md).
 
-**The scan helper is silent.** It posts a console notification only when it fails. The "Found N
-movies" message after a scan is the app's own toast at the bottom (`Services::scan_found`).
+**The scan helper is silent.** It posts no console notifications. The "Found N
+movies" message after a scan is the app's own toast at the bottom (`Services::scan_found`),
+and failures appear in `Services::scan_note` and the klog.
 
 **The notes on each subsystem are in `docs/agents/`.** Read the file before you change that
 part, and update it with your change:
