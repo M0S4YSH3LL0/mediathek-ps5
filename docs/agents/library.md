@@ -91,7 +91,8 @@ deep), after the helper's own scan or alone. A file on a share is the path
 `smb://server/share/folder/file.mkv` everywhere (library, ids, resume points), so a film's id does
 not change with the drive; `ps5::MediaFile` opens it (its own connection per open, `smb2_pread`
 at most the server's max read size) for the player and the probe, both through FFmpeg's custom
-AVIO. Pictures and subtitles beside the films are copied into `/download0/hui/net/<crc>.<ext>`
+AVIO. Pictures and subtitles beside the films, and a series' own pictures in the folder above its
+seasons (`picture_counts`), are copied into `/download0/hui/net/<crc>.<ext>`
 (only when the size changed) and are their entries' `readable` path. The shares are kept in
 `/download0/hui/network-shares.txt` (`mediathek-shares 1`, a tab between fields, the password in
 hex: that hides it from a glance, it is not encryption; never log it), at most
@@ -100,7 +101,9 @@ helper's index format), loaded at start so the films are there while the NAS wak
 does not answer keeps nothing of the old listing: its films go until the next scan, its row
 says why (`Services::share_problems`). *Add network share* (Settings > Library) is four
 `ui::InputPrompt` steps, then `Services::check_share` lists the share once (`take_check`) before
-it is saved. A user left empty connects as `guest`; `DOMAIN\user` sets the domain. The server must
+it is saved. A user left empty connects as `guest`; `DOMAIN\user` sets the domain. libsmb2 6.1
+signs the tree connect of SMB 3.1.1 for a guest too, which Samba refuses, so `connect_share` then
+tries once more over 3.0.2; drop that when PacBrew's libsmb2 has 3ac94fa. The server must
 be an IP or a name the DNS server knows: `mt_getaddrinfo` has no mDNS or NetBIOS. libsmb2 brings
 the imports `readv`, `writev`, `select`, `random`, `srandom` and `asprintf`; `getprotobyname` and
 `getlogin_r` are answered in `libc_gaps.c` so no new module is needed. The preview fakes the check

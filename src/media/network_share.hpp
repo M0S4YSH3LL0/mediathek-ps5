@@ -100,6 +100,11 @@ enum class ShareError : std::uint8_t
 // libsmb2 maps many NT statuses to one errno.
 ShareError classify_share_error(int code, std::string_view message);
 
+// Whether the server let the user in and then refused the share itself, which is what a guest
+// gets over SMB 3.1.1: libsmb2 6.1 signs that one request even though a guest has no key the
+// server knows. Worth a second try over an older dialect, where the request goes unsigned.
+bool refused_at_the_share(int code, std::string_view message);
+
 // What came of listing one share.
 struct ShareListing
 {

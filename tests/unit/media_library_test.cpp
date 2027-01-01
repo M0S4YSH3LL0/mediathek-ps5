@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <fstream>
 #include <initializer_list>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,40 @@ namespace
 {
 
 using namespace hui::media;
+
+TEST(PictureCounts, BesideAVideoOrASeriesOwnAboveItsSeasons)
+{
+    const std::set<std::string> videos = {"smb://nas/m/tv/Night Shift/Night Shift Season 1",
+                                          "smb://nas/m/Holiday/clips", "smb://nas/m/Film (2011)"};
+    EXPECT_TRUE(picture_counts("smb://nas/m/Film (2011)/anything.jpg", videos));
+    EXPECT_TRUE(picture_counts("smb://nas/m/tv/Night Shift/poster.jpg", videos));
+    EXPECT_TRUE(picture_counts("smb://nas/m/tv/Night Shift/Fanart.JPG", videos));
+    EXPECT_TRUE(picture_counts("smb://nas/m/tv/Night Shift/night shift-poster.png", videos));
+    // Not a series' picture, or no video anywhere below it.
+    EXPECT_FALSE(picture_counts("smb://nas/m/Holiday/IMG_0001.jpg", videos));
+    EXPECT_FALSE(picture_counts("smb://nas/m/tv/Night/poster.jpg", videos));
+    EXPECT_FALSE(picture_counts("smb://nas/m/Photos/poster.jpg", videos));
+}
+
+TEST(PictureCounts, ASeriesOnAShareGetsItsPosterFromAboveItsSeasons)
+{
+    const std::string show = "smb://nas/m/tv/Night Shift";
+    ScanResult scan;
+    scan.roots = {"smb://nas/m/tv"};
+    FoundFile video;
+    video.path = video.readable = show + "/Night Shift Season 1/Night.Shift.S01E01.mkv";
+    video.size = 1000;
+    scan.videos.push_back(video);
+    FoundFile poster;
+    poster.path = show + "/poster.jpg";
+    poster.readable = "/download0/hui/net/1.jpg";
+    ASSERT_TRUE(picture_counts(poster.path, {show + "/Night Shift Season 1"}));
+    scan.images.push_back(poster);
+    const Library library = Library::from_scan(scan, {{"smb://nas/m/tv", FolderContent::series}});
+    ASSERT_EQ(library.size(), 1u);
+    EXPECT_TRUE(library.movies()[0].show);
+    EXPECT_EQ(library.movies()[0].poster, "/download0/hui/net/1.jpg");
+}
 
 TEST(MovieTitle, ReadsTheClassicNameWithYearInBrackets)
 {

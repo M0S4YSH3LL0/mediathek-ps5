@@ -341,10 +341,11 @@ class MediathekTest : public hui::testing::ConceptFixture
     media::VideoSurface surface_;
     std::unique_ptr<media::Player> player_;
     std::int64_t clock_seconds_ = 1700001000;
-    std::unique_ptr<media::SkipService> skips_;
     std::atomic<bool> skip_hold_{false};
     std::mutex skip_mutex_;
     std::vector<std::string> skip_urls_;
+    // Last, so that its thread has ended before what it writes to is gone.
+    std::unique_ptr<media::SkipService> skips_;
 };
 
 TEST_F(MediathekTest, AnEmptyLibraryDrawsAndOffersToScanAgain)
