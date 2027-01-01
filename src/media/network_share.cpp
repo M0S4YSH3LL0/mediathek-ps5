@@ -288,6 +288,11 @@ RootContents share_contents(const std::vector<NetworkShare> &shares)
     return contents;
 }
 
+bool refused_at_the_share(int code, std::string_view message)
+{
+    return code < 0 && contains(message, "Tree Connect") && contains(message, "ACCESS_DENIED");
+}
+
 ShareError classify_share_error(int code, std::string_view message)
 {
     if (contains(message, "LOGON_FAILURE") || contains(message, "ACCESS_DENIED") ||

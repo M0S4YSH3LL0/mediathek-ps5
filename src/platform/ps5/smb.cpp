@@ -123,6 +123,51 @@ std::string copy_of(smb2_context *context, const std::string &inside, const std:
     return save::write_atomic(local, data).empty() ? local : std::string();
 }
 
+// One try at a share. `version` is SMB2_VERSION_ANY, or the one dialect to offer. *dialect is
+// what the server settled on, also when the share was refused.
+smb2_context *try_share(const media::NetworkShare &share, const std::string &share_name,
+                        smb2_negotiate_version version, int timeout_seconds, int *code,
+                        std::string *message, int *dialect)
+{
+    *dialect = 0;
+    smb2_context *context = smb2_init_context();
+    if (context == nullptr)
+    {
+        *code = -ENOMEM;
+        message->clear();
+        return nullptr;
+    }
+    smb2_set_timeout(context, timeout_seconds);
+    smb2_set_version(context, version);
+    smb2_set_security_mode(context, SMB2_NEGOTIATE_SIGNING_ENABLED);
+    // "HOME\family" signs in as family of the domain HOME; a NAS mostly has none.
+    std::string user = share.user;
+    if (const std::size_t slash = user.find('\\'); slash != std::string::npos)
+    {
+        smb2_set_domain(context, user.substr(0, slash).c_str());
+        user.erase(0, slash + 1);
+    }
+    // Without a user libsmb2 would ask the system for the login name, which the console has
+    // not got; "guest" is what a NAS with guest access takes.
+    if (user.empty())
+        user = "guest";
+    smb2_set_password(context, share.password.c_str());
+    const int result =
+        smb2_connect_share(context, share.server.c_str(), share_name.c_str(), user.c_str());
+    if (result < 0)
+    {
+        *code = result;
+        *dialect = smb2_get_dialect(context);
+        const char *error = smb2_get_error(context);
+        *message = error != nullptr ? error : "";
+        smb2_destroy_context(context);
+        return nullptr;
+    }
+    *code = 0;
+    message->clear();
+    return context;
+}
+
 } // namespace
 
 void set_network_shares(std::vector<media::NetworkShare> shares)
@@ -145,39 +190,29 @@ bool network_share_of(const std::string &path, media::NetworkShare *out)
 smb2_context *connect_share(const media::NetworkShare &share, const std::string &share_name,
                             int timeout_seconds, int *code, std::string *message)
 {
-    smb2_context *context = smb2_init_context();
-    if (context == nullptr)
+    int dialect = 0;
+    smb2_context *context =
+        try_share(share, share_name, SMB2_VERSION_ANY, timeout_seconds, code, message, &dialect);
+    // libsmb2 6.1 signs the request for the share on SMB 3.1.1 for a guest too, and Samba
+    // refuses it (fixed after 6.1, in libsmb2's 3ac94fa). 3.0.2 leaves it unsigned. The server
+    // decides who is a guest, whatever name was typed, so the answer is what tells.
+    if (context == nullptr && dialect == SMB2_VERSION_0311 &&
+        media::refused_at_the_share(*code, *message))
     {
-        *code = -ENOMEM;
-        message->clear();
-        return nullptr;
+        sys::log("[HUI] share %s: refused over SMB 3.1.1, trying 3.0.2", share.server.c_str());
+        int second_code = 0;
+        std::string second_message;
+        context = try_share(share, share_name, SMB2_VERSION_0302, timeout_seconds, &second_code,
+                            &second_message, &dialect);
+        // On 3.1.1 a guest is refused before the share's name is looked at, so a mistyped name
+        // shows only now. Any other failure keeps the first answer.
+        if (context != nullptr ||
+            media::classify_share_error(second_code, second_message) == media::ShareError::no_share)
+        {
+            *code = second_code;
+            *message = std::move(second_message);
+        }
     }
-    smb2_set_timeout(context, timeout_seconds);
-    smb2_set_security_mode(context, SMB2_NEGOTIATE_SIGNING_ENABLED);
-    // "HOME\family" signs in as family of the domain HOME; a NAS mostly has none.
-    std::string user = share.user;
-    if (const std::size_t slash = user.find('\\'); slash != std::string::npos)
-    {
-        smb2_set_domain(context, user.substr(0, slash).c_str());
-        user.erase(0, slash + 1);
-    }
-    // Without a user libsmb2 would ask the system for the login name, which the console has
-    // not got; "guest" is what a NAS with guest access takes.
-    if (user.empty())
-        user = "guest";
-    smb2_set_password(context, share.password.c_str());
-    const int result =
-        smb2_connect_share(context, share.server.c_str(), share_name.c_str(), user.c_str());
-    if (result < 0)
-    {
-        *code = result;
-        const char *error = smb2_get_error(context);
-        *message = error != nullptr ? error : "";
-        smb2_destroy_context(context);
-        return nullptr;
-    }
-    *code = 0;
-    message->clear();
     return context;
 }
 

@@ -93,7 +93,9 @@ helper's index format), loaded at start so the films are there while the NAS wak
 does not answer keeps nothing of the old listing: its films go until the next scan, its row
 says why (`Services::share_problems`). *Add network share* (Settings > Library) is four
 `ui::InputPrompt` steps, then `Services::check_share` lists the share once (`take_check`) before
-it is saved. A user left empty connects as `guest`; `DOMAIN\user` sets the domain. The server must
+it is saved. A user left empty connects as `guest`; `DOMAIN\user` sets the domain. libsmb2 6.1
+signs the tree connect of SMB 3.1.1 for a guest too, which Samba refuses, so `connect_share` then
+tries once more over 3.0.2; drop that when PacBrew's libsmb2 has 3ac94fa. The server must
 be an IP or a name the DNS server knows: `mt_getaddrinfo` has no mDNS or NetBIOS. libsmb2 brings
 the imports `readv`, `writev`, `select`, `random`, `srandom` and `asprintf`; `getprotobyname` and
 `getlogin_r` are answered in `libc_gaps.c` so no new module is needed. The preview fakes the check
