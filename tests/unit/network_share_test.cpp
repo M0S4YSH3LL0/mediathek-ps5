@@ -298,6 +298,60 @@ TEST(NetworkShare, IndexRoundTripsAndScansMerge)
         }
 }
 
+TEST(NetworkShare, SameScanTellsWhetherAnythingChanged)
+{
+    const auto file = [](const char *path, std::uint64_t size)
+    {
+        FoundFile found;
+        found.path = path;
+        found.readable = path;
+        found.size = size;
+        found.mtime = 1700000000;
+        return found;
+    };
+    ScanResult scan;
+    scan.roots = {"smb://nas/m"};
+    scan.videos = {file("smb://nas/m/One.mkv", 10), file("smb://nas/m/Two.mkv", 20)};
+    scan.images = {file("smb://nas/m/One.jpg", 5)};
+    scan.subtitles = {file("smb://nas/m/One.srt", 3)};
+    EXPECT_TRUE(same_scan(ScanResult{}, ScanResult{}));
+    EXPECT_TRUE(same_scan(scan, scan));
+    EXPECT_FALSE(same_scan(scan, ScanResult{}));
+
+    // The list kept for the next start says as much as the scan did.
+    ScanResult kept;
+    ASSERT_TRUE(parse_index(format_index(scan), &kept));
+    EXPECT_TRUE(same_scan(scan, kept));
+
+    ScanResult other = scan;
+    other.videos.pop_back();
+    EXPECT_FALSE(same_scan(scan, other));
+    other = scan;
+    other.videos[0].mtime += 1;
+    EXPECT_FALSE(same_scan(scan, other));
+    other = scan;
+    other.roots.push_back("smb://nas/n");
+    EXPECT_FALSE(same_scan(scan, other));
+    // A poster replaced under the same name.
+    other = scan;
+    other.images[0].size = 6;
+    EXPECT_FALSE(same_scan(scan, other));
+    other = scan;
+    other.subtitles.clear();
+    EXPECT_FALSE(same_scan(scan, other));
+
+    // An index of the scan helper, or of an earlier version: a picture may have been replaced.
+    ScanResult old;
+    ASSERT_TRUE(parse_index("mediathek-index 1\nR\t/data/movies\nV\t/data/movies/A.mkv\t9\t1\n"
+                            "end\n",
+                            &old));
+    EXPECT_TRUE(same_scan(old, old));
+    ASSERT_TRUE(
+        parse_index("mediathek-index 1\nI\t/data/movies/A.jpg\t/data/art/1.jpg\nend\n", &old));
+    ASSERT_EQ(old.images.size(), 1u);
+    EXPECT_FALSE(same_scan(old, old));
+}
+
 TEST(ShareService, ScansAndChecksInTheBackground)
 {
     std::atomic<int> calls{0};

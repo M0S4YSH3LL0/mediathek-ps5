@@ -414,10 +414,15 @@ std::string format_index(const ScanResult &scan)
     for (const FoundFile &video : scan.videos)
         text += "V\t" + video.path + "\t" + std::to_string(video.size) + "\t" +
                 std::to_string(video.mtime) + "\n";
-    for (const FoundFile &image : scan.images)
-        text += "I\t" + image.path + "\t" + image.readable + "\n";
-    for (const FoundFile &subtitle : scan.subtitles)
-        text += "S\t" + subtitle.path + "\t" + subtitle.readable + "\n";
+    // The size and time of these are for same_scan(); the scan helper's index has none.
+    const auto add = [&text](const char *kind, const std::vector<FoundFile> &files)
+    {
+        for (const FoundFile &file : files)
+            text += kind + ("\t" + file.path) + "\t" + file.readable + "\t" +
+                    std::to_string(file.size) + "\t" + std::to_string(file.mtime) + "\n";
+    };
+    add("I", scan.images);
+    add("S", scan.subtitles);
     text += "end\n";
     return text;
 }

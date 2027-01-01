@@ -77,6 +77,13 @@ the next one. The preview's samples have series too (`tvshows/`, `series/` besid
 `SamplePlayer` (`host/snapshot_main.cpp`) gives episodes 45 minutes, and it writes a resume point
 in an episode's last seconds, which the app itself never keeps (92 % is watched), to picture the card.
 
+**When the library is made.** The three parts (drives, shares, NTFS) arrive one after another, and
+`adopt` in `main.cpp` runs after each, on the thread that draws. It makes the library again only
+when a part changed (`same_scan`), a folder's content or the language did; a large library takes
+several frames. For this the kept lists carry the size and time of pictures and subtitles. The
+scan helper's index does not, so a drive with pictures always counts as changed. A new way to change what
+the library shows must set `stale`.
+
 **Network shares.** A NAS is read over SMB 2/3 with libsmb2 (PacBrew, `PACBREW_PACKAGES` in the
 `Makefile`, linked statically, LGPL), its sync API only. The helper never sees a share: the app
 lists it itself on `media::ShareService`'s worker (`ps5::list_share`, 20 s timeout, 5 levels

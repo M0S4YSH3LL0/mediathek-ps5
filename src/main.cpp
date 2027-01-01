@@ -429,6 +429,18 @@ int main()
     media::ScanResult local_scan;
     media::ScanResult network_scan;
     media::ScanResult ntfs_scan;
+    // Whether a part changed since the library was made. It stays set until then, as a part may
+    // wait for the next one to arrive.
+    bool stale = true;
+    media::RootContents adopted_contents;
+    i18n::Language adopted_language = i18n::language();
+    const auto replace_part = [&stale](media::ScanResult *part, media::ScanResult found)
+    {
+        const bool changed = !media::same_scan(*part, found);
+        *part = std::move(found);
+        stale = stale || changed;
+        return changed;
+    };
     const auto adopt = [&]()
     {
         const media::ScanResult scan =
@@ -436,6 +448,19 @@ int main()
         media::RootContents contents = media::root_contents(services.scan_folders);
         contents.merge(media::share_contents(services.network_shares));
         contents.merge(media::ntfs_contents(services.scan_folders, ntfs_scan));
+        // Making the library again takes several frames on this thread, and most scans find what
+        // the one before found. The language is in the drives' names.
+        if (!stale && contents == adopted_contents && adopted_language == i18n::language())
+        {
+            // A scan is also how the viewer tries again after covers could not be fetched.
+            if (tmdb.usable())
+                covers.enqueue(media::missing_covers(services.library, covers.store()));
+            sys::log("[HUI] library unchanged");
+            return;
+        }
+        stale = false;
+        adopted_contents = contents;
+        adopted_language = i18n::language();
         services.library = media::Library::from_scan(scan, contents);
         if (added.apply(&services.library, services.clock()))
         {
@@ -477,7 +502,7 @@ int main()
     {
         if (services.network_shares.empty())
         {
-            network_scan = media::ScanResult{};
+            replace_part(&network_scan, media::ScanResult{});
             return false;
         }
         shares.scan(services.network_shares);
@@ -493,7 +518,7 @@ int main()
             media::walk_folders(media::scan_roots(services.scan_folders));
         if (!direct.videos.empty())
         {
-            local_scan = direct;
+            replace_part(&local_scan, direct);
             helper_running = false;
             services.scan_note.clear();
         }
@@ -658,7 +683,7 @@ int main()
             if (status == ps5::Scanner::Status::done)
             {
                 helper_running = false;
-                local_scan = std::move(found);
+                replace_part(&local_scan, std::move(found));
                 adopt();
                 if (!shares.scanning() && !drives.scanning())
                     services.scan_found = static_cast<int>(services.library.size());
@@ -686,7 +711,7 @@ int main()
             std::vector<media::ShareListing> listings;
             if (shares.take_scan(&listings) && listings.size() == services.network_shares.size())
             {
-                network_scan = media::ScanResult{};
+                media::ScanResult found;
                 services.share_note.clear();
                 for (std::size_t i = 0; i < listings.size(); ++i)
                 {
@@ -694,14 +719,16 @@ int main()
                     services.share_problems[i] = media::share_error_text(share, listings[i]);
                     // A share that did not answer is left out: its films could not be played.
                     if (listings[i].ok())
-                        network_scan =
-                            media::merge_scans(std::move(network_scan), listings[i].scan);
+                        found = media::merge_scans(std::move(found), listings[i].scan);
                     else if (services.share_note.empty())
                         services.share_note =
                             i18n::format(i18n::Text::share_scan_failed, share.server);
                 }
+                const bool changed = replace_part(&network_scan, std::move(found));
                 const std::string failure =
-                    save::write_atomic(kNetworkIndexPath, media::format_index(network_scan));
+                    changed
+                        ? save::write_atomic(kNetworkIndexPath, media::format_index(network_scan))
+                        : std::string();
                 if (!failure.empty())
                     sys::log("[HUI] network index not saved: %s", failure.c_str());
                 adopt();
@@ -713,9 +740,10 @@ int main()
             media::ScanResult listed;
             if (drives.take(&listed))
             {
-                ntfs_scan = std::move(listed);
+                const bool changed = replace_part(&ntfs_scan, std::move(listed));
                 const std::string failure =
-                    save::write_atomic(kNtfsIndexPath, media::format_index(ntfs_scan));
+                    changed ? save::write_atomic(kNtfsIndexPath, media::format_index(ntfs_scan))
+                            : std::string();
                 if (!failure.empty())
                     sys::log("[HUI] ntfs index not saved: %s", failure.c_str());
                 adopt();
