@@ -84,7 +84,8 @@ deep), after the helper's own scan or alone. A file on a share is the path
 `smb://server/share/folder/file.mkv` everywhere (library, ids, resume points), so a film's id does
 not change with the drive; `ps5::MediaFile` opens it (its own connection per open, `smb2_pread`
 at most the server's max read size) for the player and the probe, both through FFmpeg's custom
-AVIO. Pictures and subtitles beside the films are copied into `/download0/hui/net/<crc>.<ext>`
+AVIO. Pictures and subtitles beside the films, and a series' own pictures in the folder above its
+seasons (`picture_counts`), are copied into `/download0/hui/net/<crc>.<ext>`
 (only when the size changed) and are their entries' `readable` path. The shares are kept in
 `/download0/hui/network-shares.txt` (`mediathek-shares 1`, a tab between fields, the password in
 hex: that hides it from a glance, it is not encryption; never log it), at most

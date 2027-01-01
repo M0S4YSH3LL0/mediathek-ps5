@@ -271,8 +271,8 @@ media::ShareListing list_share(const media::NetworkShare &share, const std::stri
     const std::string prefix =
         std::string(media::kSmbScheme) + parts.server + "/" + parts.share + "/";
 
-    // Pictures and subtitles count only beside a video, or in a subtitle folder below one: a
-    // share may hold photo albums too, and they are not copied.
+    // Subtitles count only beside a video or in a folder below one, pictures as picture_counts
+    // says: a share may hold photo albums too, and they are not copied.
     std::set<std::string> video_folders;
     for (const Entry &file : files)
         if (media::is_video_file(media::file_name_of(file.inside)))
@@ -299,9 +299,10 @@ media::ShareListing list_share(const media::NetworkShare &share, const std::stri
         if (!image && !subtitle)
             continue;
         const std::string folder = media::directory_of(found.path);
-        const bool beside = video_folders.count(folder) > 0 ||
-                            (subtitle && video_folders.count(media::directory_of(folder)) > 0);
-        if (!beside || file.size == 0 || file.size > (image ? kMaxImageBytes : kMaxSubtitleBytes))
+        const bool wanted = image ? media::picture_counts(found.path, video_folders)
+                                  : video_folders.count(folder) > 0 ||
+                                        video_folders.count(media::directory_of(folder)) > 0;
+        if (!wanted || file.size == 0 || file.size > (image ? kMaxImageBytes : kMaxSubtitleBytes))
             continue;
         found.readable = copy_of(context, file.inside, found.path, file.size, copy_directory);
         if (found.readable.empty())

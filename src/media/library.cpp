@@ -148,6 +148,25 @@ void walk(const std::string &directory, int depth, ScanResult *out)
 
 } // namespace
 
+bool picture_counts(std::string_view path, const std::set<std::string> &video_folders)
+{
+    const std::string folder = directory_of(path);
+    if (video_folders.count(folder) > 0)
+        return true;
+    const std::string below = folder + "/";
+    const auto next = video_folders.lower_bound(below);
+    if (next == video_folders.end() || next->compare(0, below.size(), below) != 0)
+        return false;
+    // The names the library looks for in a series' folder.
+    const std::string name = lower(base_name(path));
+    const std::string show = lower(file_name_of(folder));
+    for (const std::string_view own :
+         {"poster", "folder", "cover", "show", "fanart", "backdrop", "background", "landscape"})
+        if (name == own)
+            return true;
+    return name.compare(0, show.size(), show) == 0;
+}
+
 bool parse_index(std::string_view text, ScanResult *out)
 {
     *out = ScanResult{};

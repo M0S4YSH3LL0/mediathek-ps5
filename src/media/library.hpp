@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -204,6 +205,12 @@ struct ScanResult
     std::vector<FoundFile> images;
     std::vector<FoundFile> subtitles;
 };
+
+// Whether a listed picture is one the library may show, and so worth a copy: beside a video, or a
+// series' own ("poster.jpg", "Show-fanart.jpg") in the folder above its seasons. Any other picture
+// above a video stays where it is; it may be a photo album. `video_folders` holds the folders
+// with a video directly in them.
+bool picture_counts(std::string_view path, const std::set<std::string> &video_folders);
 
 // The index file that the scan helper payload writes (the app's sandbox
 // cannot list folders itself):
