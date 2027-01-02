@@ -30,5 +30,7 @@ a share holding `Movies` and `TVShows` giving collections, not one named "Movies
 USB drive: its films found (through `mt-disk.elf`) and played. Checked in 1.3.1: the app and
 both helpers built with payload SDK v0.50 work as before on 12.70 (scan, NTFS, playback); the
 helpers on 14.xx, the reason for the change, are *not verified*. Checked for the next release (unreleased): the
-*Skip credits* setting of its own beside *Skip intros*. A forced `.srt` file, 7.1 and 4K AV1 are
+*Skip credits* setting of its own beside *Skip intros*; the scan over loopback (`mt-scan.elf`
+serving `127.0.0.1:9791`, the app saving to `/download0/hui`, #5): local drives found, a NAS
+switched on and found, switched off again and only the local films left. A forced `.srt` file, 7.1 and 4K AV1 are
 *not verified* yet.
