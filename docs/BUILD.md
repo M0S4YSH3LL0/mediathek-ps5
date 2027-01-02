@@ -16,7 +16,8 @@ The build fetches dav1d 1.5.4 and Meson (pinned, checked) into `.deps/dav1d` and
 dav1d there, once for the console and once for the tests.
 
 The PS5 Payload SDK (v0.50, pinned in `tools/setup-native-dependencies.sh`) goes into
-`.deps/native`; a cached SDK from another pin is replaced. make does not rebuild the helpers
+`.deps/native`; a cached SDK from another pin is replaced. Its startup code (`crt1.o`) is built
+from a newer pinned SDK commit, as v0.50 does not know firmware 14.23 and up. make does not rebuild the helpers
 for a new SDK: after a pin change, delete `assets/helper/mt-scan.elf` and
 `assets/helper/mt-disk.elf` once before building.
 

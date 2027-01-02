@@ -25,8 +25,8 @@ the lower click leaving the player; and (1.3.1) the app and both helpers built w
 PS5 Payload SDK v0.50, working as before. The loader version was not recorded. Reports from
 other firmware are welcome.
 
-**Not checked on a console:** firmware 14.xx (the helpers built with SDK v0.50 should start on
-14.00 to 14.22, not on 14.23), whether a 4K remux reads fast enough from a NAS or an NTFS drive,
+**Not checked on a console:** firmware 14.xx (the helpers should start on 14.00 to 14.42: SDK v0.50
+with the startup code of a newer commit), whether a 4K remux reads fast enough from a NAS or an NTFS drive,
 series and several partitions on an NTFS drive, 4K AV1 films, 4K H.264, HLG and Dolby Vision films, 7.1 sound,
 a forced subtitle file (`Film.de.forced.srt`), and the fallback to the CPU when the graphics
 chip cannot convert a picture.

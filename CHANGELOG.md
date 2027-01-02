@@ -15,6 +15,9 @@
   and copies of small pictures and subtitles back over `127.0.0.1:9791` instead of writing to
   `/data/homebrew/PPSA66120`, and the app keeps them in `/download0/hui`. The timeout message
   no longer blames the ELF loader once the scanner was sent.
+- Fixed: on firmware 14.23 the two helpers crashed at once, and the app found nothing on local
+  drives and no NTFS drives. Their startup code is now built from a newer commit of the PS5 Payload
+  SDK, which knows 14.23, 14.40 and 14.42.
 
 ## 1.3.1 (01.000.131)
 
