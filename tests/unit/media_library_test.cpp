@@ -30,6 +30,13 @@ TEST(PictureCounts, BesideAVideoOrASeriesOwnAboveItsSeasons)
     EXPECT_TRUE(picture_counts("smb://nas/m/tv/Night Shift/poster.jpg", videos));
     EXPECT_TRUE(picture_counts("smb://nas/m/tv/Night Shift/Fanart.JPG", videos));
     EXPECT_TRUE(picture_counts("smb://nas/m/tv/Night Shift/night shift-poster.png", videos));
+    // An episode's still, even beside its video; a film's own "-thumb" is its poster.
+    EXPECT_FALSE(picture_counts(
+        "smb://nas/m/tv/Night Shift/Night Shift Season 1/Night Shift - S01E01-thumb.jpg", videos));
+    EXPECT_FALSE(picture_counts(
+        "smb://nas/m/tv/Night Shift/Night Shift Season 1/Night Shift - S01E02 - Dawn-thumb.jpg",
+        videos));
+    EXPECT_TRUE(picture_counts("smb://nas/m/Film (2011)/Film (2011)-thumb.jpg", videos));
     // Not a series' picture, or no video anywhere below it.
     EXPECT_FALSE(picture_counts("smb://nas/m/Holiday/IMG_0001.jpg", videos));
     EXPECT_FALSE(picture_counts("smb://nas/m/tv/Night/poster.jpg", videos));

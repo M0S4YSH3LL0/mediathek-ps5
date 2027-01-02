@@ -167,6 +167,14 @@ bool same_scan(const ScanResult &a, const ScanResult &b)
 
 bool picture_counts(std::string_view path, const std::set<std::string> &video_folders)
 {
+    // An episode's still, as Sonarr and Kodi write them: a series does not show it, and has
+    // hundreds.
+    const std::string name = lower(base_name(path));
+    constexpr std::string_view kStill = "-thumb";
+    if (name.size() > kStill.size() &&
+        name.compare(name.size() - kStill.size(), kStill.size(), kStill) == 0 &&
+        parse_episode_name(name.substr(0, name.size() - kStill.size()) + ".jpg").marked)
+        return false;
     const std::string folder = directory_of(path);
     if (video_folders.count(folder) > 0)
         return true;
@@ -175,7 +183,6 @@ bool picture_counts(std::string_view path, const std::set<std::string> &video_fo
     if (next == video_folders.end() || next->compare(0, below.size(), below) != 0)
         return false;
     // The names the library looks for in a series' folder.
-    const std::string name = lower(base_name(path));
     const std::string show = lower(file_name_of(folder));
     for (const std::string_view own :
          {"poster", "folder", "cover", "show", "fanart", "backdrop", "background", "landscape"})

@@ -10,6 +10,8 @@
   choice: *Off* turns both off. Thanks to SharkLicker (#3).
 - Fixed: the picture stood still for a moment, up to three times, after every scan of a large library.
   The library is now made again only when the scan found something new.
+- Episode stills (`<episode>-thumb.jpg`) on network shares and NTFS drives are no longer copied:
+  a series does not show them, and they fill the app's storage.
 - Fixed: the scanner timed out with "The scanner did not report back" when the app ran from USB
   or extended storage (for example through Kraken Mount). `mt-scan.elf` now sends the listing
   and copies of small pictures and subtitles back over `127.0.0.1:9791` instead of writing to
