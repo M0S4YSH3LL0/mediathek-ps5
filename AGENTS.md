@@ -151,20 +151,22 @@ folder's git repository and takes more than two minutes; use a long timeout.
 ## Things that are not obvious
 
 **A sandboxed title cannot list a folder.** The app sends `mt-scan.elf` to an ELF
-loader on `127.0.0.1:9021`; it walks the `movies`, `tvshows`, `series` folders (and their
+loader on `127.0.0.1:9021`; it listens on `127.0.0.1:9791`, walks the `movies`, `tvshows`, `series` folders (and their
 spellings, and those below `mediathek/`) of each drive (`MOVIE_FOLDERS` in `mt-scan.c`, the same
-list as `default_folder_names()` in `library.cpp`; change both, and `MAX_ROOTS` with them), copies small pictures
-and subtitles next to the app and writes `mediathek-index.txt`, which the app
-reads as `/app0/mediathek-index.txt`. Without a loader the app starts and finds
-nothing. The install folder `/data/homebrew/PPSA66120` is `/app0` inside the app.
+list as `default_folder_names()` in `library.cpp`; change both, and `MAX_ROOTS` with them), and
+streams the index and small picture/subtitle copies back to the app, which saves them under
+`/download0/hui` (`mediathek-index.txt` and `art/`). Without a loader the app starts and finds
+nothing. Because `mt-scan.elf` writes nothing to disk, it works wherever the title is installed
+or mounted (internal SSD, USB, extended storage, Kraken Mount).
 
 **NTFS drives are read by the app itself.** The console does not mount them; the app sends a
 second payload, `mt-disk.elf`, which serves the raw disk on `127.0.0.1:9790`, and reads NTFS with
 `media::NtfsVolume`. The helper opens disks read-only and must never write; files on them are
 `ntfs://daNpM/...` paths. Details in [docs/agents/library.md](docs/agents/library.md).
 
-**The scan helper is silent.** It posts a console notification only when it fails. The "Found N
-movies" message after a scan is the app's own toast at the bottom (`Services::scan_found`).
+**The scan helper is silent.** It posts no console notifications. The "Found N
+movies" message after a scan is the app's own toast at the bottom (`Services::scan_found`),
+and failures appear in `Services::scan_note` and the klog.
 
 **The notes on each subsystem are in `docs/agents/`.** Read the file before you change that
 part, and update it with your change:
@@ -190,6 +192,8 @@ part, and update it with your change:
   the fixed heap out.
 - Never log a network share's password (`network-shares.txt` only hides it in hex).
 - The extra-roots mark and block size are written in both `mt-scan.c` and the app; change both.
+- `mt-scan.c` never writes to disk and listens on loopback only. Its port (`9791`) is written in
+  both the helper and `scanner.cpp`; change both.
 - `mt-disk.c` never writes to a disk and listens on loopback only. Its port and read limits are
   written in both the helper and the app (`disk_helper.cpp`, `block_device.hpp`); change both.
 

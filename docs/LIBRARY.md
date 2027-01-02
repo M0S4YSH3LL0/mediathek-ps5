@@ -132,10 +132,12 @@ Put series in a `tvshows` or `series` folder (also `TV Shows`, `mediathek/tvshow
 
 A sandboxed PS5 title can open a file by its path but cannot list a folder. So
 Mediathek sends a small helper (`helper/mt-scan.c`) to the ELF loader on `127.0.0.1:9021`.
-The helper walks the folders, copies small pictures and subtitles next to the app and writes
-`mediathek-index.txt`. The app reads the last index at start-up, which is why the library
-opens at once. NTFS drives are read through a second helper (`helper/mt-disk.c`), which only
-hands the app the drive's raw bytes, read-only, on `127.0.0.1`.
+The helper walks the folders and hands the listing and copies of small pictures and
+subtitles back over `127.0.0.1`, read-only. The app saves them under `/download0/hui`
+(`mediathek-index.txt` and `art/`), so it works from any drive or mount, and reads the
+last index at start-up, which is why the library opens at once. NTFS drives are read
+through a second helper (`helper/mt-disk.c`), which only hands the app the drive's raw
+bytes, read-only, on `127.0.0.1`.
 
 Covers, descriptions and file facts live in `/download0/hui` and survive a rescan, as
 does the day each film and episode was first found (`added.txt`), which is what

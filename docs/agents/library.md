@@ -23,8 +23,9 @@ A film's collection is named from the deepest root it is under, as an extra fold
 (`is_movies_folder`: movies, films, filme), so a share or extra folder holding `Movies` and
 `TVShows` gives no collection named "Movies". This holds whatever the folder's content choice.
 
-**Where things are written.** App-writable storage is `/download0/hui`: covers,
-wallpapers and descriptions in `covers/` (a description is `<id>.txt`; an empty
+**Where things are written.** App-writable storage is `/download0/hui`: the local drive scan's
+index (`mediathek-index.txt`) and art/subtitle copies (`art/`), covers, wallpapers and descriptions
+in `covers/` (a description is `<id>.txt`; an empty
 one is stored as `"\n"` so TMDB is not asked again, because `CoverStore::exists`
 needs size > 0; likewise `<id>.rating` is `"0"` and `<id>.genres` is `"-"` when TMDB has
 none, and `<id>.title` is `"\n"`, `<id>.year` `"0"`; a series adds `<id>.tmdb`, TMDB's number for it, and
@@ -34,7 +35,10 @@ resume points beside them, and in `added.txt` when a scan first found each film 
 (`media::AddedStore`, by id; `Movie::added` is that, not the file's time, which a copy keeps; the
 first start with no file seeds it from the files' times, and entries are never dropped, so a
 drive plugged in again is not "new"). Settings are read from
-`/app0/mediathek.env`.
+`/app0/mediathek.env`. When `/download0/hui/mediathek-index.txt` is missing (first start after
+updating from 1.3.1 or earlier), `Scanner::load_cached` falls back once to
+`/app0/mediathek-index.txt`; any old `/data/homebrew/PPSA66120/mediathek-index.txt` and `art/` stay
+behind unused.
 
 **TMDB.** A v3 key or a v4 token. One request per film brings the poster, the
 wallpaper and the description (`overview`), and only for a film with no cover:
