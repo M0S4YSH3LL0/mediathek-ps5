@@ -93,7 +93,9 @@ stored in this repository; its license texts ship inside the SDK archive.
 The application build uses LLVM/Clang/lld, zlib 1.3.2, and the public
 [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk). The bootstrapper
 downloads SDK v0.50 after verifying SHA-256
-`2993a69e52fea04a32bf1753318fc60b3f918ab635bdf946870e7d1849557bb2`.
+`2993a69e52fea04a32bf1753318fc60b3f918ab635bdf946870e7d1849557bb2`, and builds its
+startup code (`crt1.o`) from SDK commit `dfcd88c` after verifying SHA-256
+`f7c0c8f221c4634355576b4e12d83bda072df0f0614e77147828bc43c6cb1955`.
 It downloads zlib 1.3.2 from the upstream source archive after verifying
 SHA-256 `bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16`
 and compiles its static archive locally. Both dependencies remain under ignored

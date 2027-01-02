@@ -212,7 +212,8 @@ part, and update it with your change:
 - Float loop counters fail static analysis; count with an `int`.
 - `std::memcpy` with a null pointer is undefined even for zero bytes.
 - The helpers use the payload SDK's startup code, which knows each firmware's kernel offsets: an
-  SDK too old for the firmware stops them before `main()` (v0.50 covers up to 14.22). make does
+  SDK too old for the firmware stops them before `main()` (v0.50 covers up to 14.22; the
+  setup script replaces its `crt1.o` with one from a newer commit, up to 14.42). make does
   not rebuild `assets/helper/*.elf` when the SDK pin changes; delete them once.
 - A title uploaded for the first time is launchable only after the console has
   registered it (about ten seconds after its folder stops changing); the home

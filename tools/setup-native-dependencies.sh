@@ -18,12 +18,18 @@ zlib_archive="$zlib_directory/zlib-$zlib_version.tar.gz"
 zlib_stamp="$zlib_root/.source-version"
 sdk_url="https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip"
 sdk_hash="2993a69e52fea04a32bf1753318fc60b3f918ab635bdf946870e7d1849557bb2"
+# The helpers' startup code (crt1.o), newer than v0.50: that one stops on firmware 14.23 and up.
+# Remove crt_* and the step that uses them when the pinned SDK release has this commit.
+crt_commit="dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0"
+crt_url="https://github.com/ps5-payload-dev/sdk/archive/$crt_commit.tar.gz"
+crt_hash="f7c0c8f221c4634355576b4e12d83bda072df0f0614e77147828bc43c6cb1955"
 zlib_urls=(
     "https://github.com/madler/zlib/releases/download/v$zlib_version/zlib-$zlib_version.tar.gz"
     "https://zlib.net/fossils/zlib-$zlib_version.tar.gz"
 )
 zlib_hash="bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16"
 sdk_stamp="$sdk/.source-sha256"
+sdk_pin="$sdk_hash $crt_hash"
 skip_sdk=false
 
 if [[ ${1:-} == "--skip-sdk" ]]; then
@@ -50,7 +56,7 @@ ranlib=$(command -v llvm-ranlib-${LLVM_VERSION:-19} || command -v llvm-ranlib ||
 mkdir -p "$cache"
 # An SDK without the stamp of the pinned archive is from an older pin: replace it.
 if ! $skip_sdk && [[ ! -x "$sdk/bin/prospero-lld" ||
-    ! -f $sdk_stamp || $(<"$sdk_stamp") != "$sdk_hash" ]]; then
+    ! -f $sdk_stamp || $(<"$sdk_stamp") != "$sdk_pin" ]]; then
     echo "==> [deps] Installing the pinned PS5 payload SDK" >&2
     archive="$cache/ps5-payload-sdk.zip"
     temporary="$archive.download"
@@ -59,7 +65,18 @@ if ! $skip_sdk && [[ ! -x "$sdk/bin/prospero-lld" ||
     mv "$temporary" "$archive"
     rm -rf -- "$sdk"
     unzip -q -o "$archive" -d "$cache"
-    printf '%s\n' "$sdk_hash" >"$sdk_stamp"
+    echo "==> [deps] Building the startup code of SDK commit ${crt_commit:0:7}" >&2
+    crt_archive="$cache/ps5-payload-sdk-crt.tar.gz"
+    crt_source="$cache/sdk-$crt_commit"
+    wget -q "$crt_url" -O "$crt_archive.download"
+    printf '%s  %s\n' "$crt_hash" "$crt_archive.download" | sha256sum --check --strict
+    mv "$crt_archive.download" "$crt_archive"
+    rm -rf -- "$crt_source"
+    tar -xzf "$crt_archive" -C "$cache"
+    make -C "$crt_source/crt" LLVM_CONFIG="$sdk/bin/prospero-llvm-config" crt1.o >&2
+    cp "$crt_source/crt/crt1.o" "$sdk/target/lib/crt1.o"
+    rm -rf -- "$crt_source"
+    printf '%s\n' "$sdk_pin" >"$sdk_stamp"
 fi
 if ! $skip_sdk && [[ ! -x "$sdk/bin/prospero-lld" || ! -d "$sdk/target/include" ]]; then
     echo "the pinned PS5 payload SDK is incomplete" >&2
